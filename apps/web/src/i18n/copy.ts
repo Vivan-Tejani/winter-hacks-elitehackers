@@ -1,3 +1,5 @@
+import type { FamilyPassStatus } from '@poshanpass/domain';
+
 export type SupportedLanguage = 'en' | 'hi';
 
 export interface FamilyPassCopy {
@@ -6,15 +8,20 @@ export interface FamilyPassCopy {
   englishOption: string;
   hindiOption: string;
   statusHeading: string;
-  placeholderStatus: string;
+  statusLabels: Record<FamilyPassStatus, string>;
   quantityLabel: string;
   locationLabel: string;
   hoursLabel: string;
   codeLabel: string;
+  receiptLabel: string;
   audioHeading: string;
-  audioUnavailableNotice: string;
+  playAudioButton: string;
+  retryAudioButton: string;
+  loadingAudio: string;
+  audioErrorNotice: string;
   tokenMissing: string;
-  tokenDetected: string;
+  passUnavailable: string;
+  loadingPass: string;
 }
 
 export const FAMILY_PASS_COPY: Record<SupportedLanguage, FamilyPassCopy> = {
@@ -24,16 +31,27 @@ export const FAMILY_PASS_COPY: Record<SupportedLanguage, FamilyPassCopy> = {
     englishOption: 'English',
     hindiOption: 'हिन्दी',
     statusHeading: 'Pass status',
-    placeholderStatus: 'Route shell ready (demo preview data connects in Phase 5)',
+    statusLabels: {
+      UPCOMING: 'Pickup upcoming',
+      OPEN: 'Ready for pickup',
+      COLLECTED: 'Collected',
+      ENDED: 'Pickup window ended',
+      CANCELLED: 'Campaign cancelled',
+      UNAVAILABLE: 'Pass unavailable',
+    },
     quantityLabel: 'Approved foodgrain',
     locationLabel: 'Pickup location',
     hoursLabel: 'Pickup date and hours',
     codeLabel: 'One-time pickup code',
+    receiptLabel: 'Collection receipt',
     audioHeading: 'Hindi pickup audio',
-    audioUnavailableNotice:
-      'Audio playback connects to Amazon Polly in Phase 5. Written pickup details remain visible below.',
+    playAudioButton: 'Play Hindi audio',
+    retryAudioButton: 'Retry audio',
+    loadingAudio: 'Loading Hindi audio…',
+    audioErrorNotice: 'Audio playback is currently unavailable. Please use the written details above.',
     tokenMissing: 'Open a signed family link in the format /pass#<token> to load an issued pass.',
-    tokenDetected: 'Pass fragment detected locally in browser (never placed in query URLs or logs).',
+    passUnavailable: 'This pass link is invalid, expired, or no longer available.',
+    loadingPass: 'Loading pickup pass…',
   },
   hi: {
     brandTitle: 'पोषणपास — परिवार पिकअप पास',
@@ -41,15 +59,26 @@ export const FAMILY_PASS_COPY: Record<SupportedLanguage, FamilyPassCopy> = {
     englishOption: 'English',
     hindiOption: 'हिन्दी',
     statusHeading: 'पास की स्थिति',
-    placeholderStatus: 'रूट शेल तैयार है (डेमो डेटा चरण 5 में जुड़ेगा)',
+    statusLabels: {
+      UPCOMING: 'पिकअप शीघ्र शुरू होगा',
+      OPEN: 'पिकअप के लिए तैयार',
+      COLLECTED: 'खाद्यान्न प्राप्त हो चुका है',
+      ENDED: 'पिकअप समय समाप्त',
+      CANCELLED: 'अभियान रद्द',
+      UNAVAILABLE: 'पास उपलब्ध नहीं है',
+    },
     quantityLabel: 'स्वीकृत खाद्यान्न',
     locationLabel: 'पिकअप स्थान',
     hoursLabel: 'पिकअप तिथि और समय',
     codeLabel: 'एक-बार का पिकअप कोड',
+    receiptLabel: 'प्राप्ति रसीद',
     audioHeading: 'हिन्दी में पिकअप निर्देश सुनें',
-    audioUnavailableNotice:
-      'ऑडियो प्लेबैक चरण 5 में Amazon Polly से जुड़ेगा। लिखित विवरण नीचे हमेशा उपलब्ध रहेंगे।',
+    playAudioButton: 'हिन्दी ऑडियो चलाएं',
+    retryAudioButton: 'ऑडियो पुनः प्रयास करें',
+    loadingAudio: 'हिन्दी ऑडियो लोड हो रहा है…',
+    audioErrorNotice: 'ऑडियो अभी उपलब्ध नहीं है। कृपया ऊपर लिखे विवरण देखें।',
     tokenMissing: 'पास देखने के लिए /pass#<token> प्रारूप वाला परिवार लिंक खोलें।',
-    tokenDetected: 'ब्राउज़र में स्थानीय रूप से पास टोकन प्राप्त हुआ।',
+    passUnavailable: 'यह पास लिंक अमान्य है, समाप्त हो चुका है, या उपलब्ध नहीं है।',
+    loadingPass: 'पास लोड हो रहा है…',
   },
 };

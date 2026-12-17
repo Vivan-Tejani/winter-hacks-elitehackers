@@ -10,12 +10,14 @@ import {
   ApprovalOrderSchema,
   CampaignSchema,
   DomainError,
+  PassRecordSchema,
   PolicyVersionSchema,
   RosterEntrySchema,
   SchoolSchema,
   StaffAssignmentSchema,
   type ApprovalOrder,
   type Campaign,
+  type PassRecord,
   type PolicyVersion,
   type RosterEntry,
   type School,
@@ -529,6 +531,114 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
       }
       throw err;
     }
+  }
+
+  async publishCampaignWithPasses(params: {
+    campaign: Campaign;
+    expectedVersion: number;
+    passes: readonly PassRecord[];
+    audit: AuditRecord;
+  }): Promise<{ campaign: Campaign; idempotentReplay: boolean }> {
+    const transactItems: NonNullable<
+      ConstructorParameters<typeof TransactWriteCommand>[0]['TransactItems']
+    > = [
+      {
+        Update: {
+          TableName: this.tableName,
+          Key: Keys.campaignMeta(params.campaign.campaignId),
+          UpdateExpression: 'SET #data = :campaign',
+          ConditionExpression:
+            'attribute_exists(PK) AND #data.#state = :approved AND #data.#ver = :expectedVersion',
+          ExpressionAttributeNames: {
+            '#data': 'data',
+            '#state': 'state',
+            '#ver': 'version',
+          },
+          ExpressionAttributeValues: {
+            ':campaign': params.campaign,
+            ':approved': 'APPROVED',
+            ':expectedVersion': params.expectedVersion,
+          },
+        },
+      },
+      {
+        Put: {
+          TableName: this.tableName,
+          Item: {
+            ...Keys.audit(params.campaign.campaignId, params.audit.timestamp, params.audit.auditId),
+            entityType: 'AUDIT',
+            data: params.audit,
+          },
+        },
+      },
+      ...params.passes.map((pass) => ({
+        Put: {
+          TableName: this.tableName,
+          Item: {
+            ...Keys.pass(pass.campaignId, pass.codeDigest),
+            entityType: 'PASS',
+            data: pass,
+          },
+          ConditionExpression: 'attribute_not_exists(PK)',
+        },
+      })),
+    ];
+
+    try {
+      await this.doc.send(new TransactWriteCommand({ TransactItems: transactItems }));
+      return { campaign: params.campaign, idempotentReplay: false };
+    } catch (err) {
+      if ((err as { name?: string })?.name === 'TransactionCanceledException') {
+        const current = await this.getCampaign(params.campaign.campaignId);
+        if (
+          current &&
+          current.state === 'PUBLISHED' &&
+          current.snapshot?.noticeId === params.campaign.snapshot?.noticeId &&
+          current.snapshot?.approvalId === params.campaign.snapshot?.approvalId
+        ) {
+          return { campaign: current, idempotentReplay: true };
+        }
+        throw new DomainError('STALE_VERSION', 'Campaign state or version changed before publish.');
+      }
+      throw err;
+    }
+  }
+
+  async listCampaignPasses(campaignId: string): Promise<PassRecord[]> {
+    const items: PassRecord[] = [];
+    let lastEvaluatedKey: Record<string, unknown> | undefined;
+
+    do {
+      const res = await this.doc.send(
+        new QueryCommand({
+          TableName: this.tableName,
+          KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+          ExpressionAttributeValues: {
+            ':pk': `CAMPAIGN#${campaignId}`,
+            ':prefix': 'PASS#',
+          },
+          ConsistentRead: true,
+          ExclusiveStartKey: lastEvaluatedKey,
+        }),
+      );
+      for (const item of res.Items ?? []) {
+        items.push(PassRecordSchema.parse(item['data']));
+      }
+      lastEvaluatedKey = res.LastEvaluatedKey;
+    } while (lastEvaluatedKey);
+
+    return items.sort((a, b) => a.studentId.localeCompare(b.studentId));
+  }
+
+  async getPassByDigest(campaignId: string, codeDigest: string): Promise<PassRecord | null> {
+    const res = await this.doc.send(
+      new GetCommand({
+        TableName: this.tableName,
+        Key: Keys.pass(campaignId, codeDigest),
+        ConsistentRead: true,
+      }),
+    );
+    return res.Item ? PassRecordSchema.parse(res.Item['data']) : null;
   }
 
   async listAuditEvents(campaignId: string): Promise<AuditRecord[]> {

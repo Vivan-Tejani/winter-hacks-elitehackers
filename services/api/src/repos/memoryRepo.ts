@@ -2,6 +2,7 @@ import {
   DomainError,
   type ApprovalOrder,
   type Campaign,
+  type PassRecord,
   type PolicyVersion,
   type RosterEntry,
   type School,
@@ -35,6 +36,7 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
   private readonly approvals = new Map<string, ApprovalOrder>();
   private readonly campaignsById = new Map<string, StoredCampaign>();
   private readonly reservedDates = new Map<string, string>(); // `${schoolId}#${date}` -> campaignId
+  private readonly passesByCampaign = new Map<string, Map<string, PassRecord>>();
   private readonly auditsByCampaign = new Map<string, AuditRecord[]>();
 
   async getStaffAssignment(cognitoSub: string): Promise<StaffAssignment | null> {
@@ -286,6 +288,62 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
     const list = this.auditsByCampaign.get(params.campaign.campaignId) ?? [];
     list.push(params.audit);
     this.auditsByCampaign.set(params.campaign.campaignId, list);
+  }
+
+  async publishCampaignWithPasses(params: {
+    campaign: Campaign;
+    expectedVersion: number;
+    passes: readonly PassRecord[];
+    audit: AuditRecord;
+  }): Promise<{ campaign: Campaign; idempotentReplay: boolean }> {
+    const existing = this.campaignsById.get(params.campaign.campaignId);
+    if (!existing) {
+      throw new DomainError('NOT_FOUND', 'Campaign not found.');
+    }
+
+    if (
+      existing.campaign.state === 'PUBLISHED' &&
+      existing.campaign.version === params.expectedVersion
+    ) {
+      return { campaign: existing.campaign, idempotentReplay: true };
+    }
+
+    if (
+      existing.campaign.state !== 'APPROVED' ||
+      existing.campaign.version !== params.expectedVersion
+    ) {
+      throw new DomainError('STALE_VERSION', 'Campaign state or version changed before publish.');
+    }
+
+    const passMap = new Map<string, PassRecord>(this.passesByCampaign.get(params.campaign.campaignId));
+    for (const pass of params.passes) {
+      if (passMap.has(pass.codeDigest)) {
+        throw new DomainError('STALE_VERSION', 'Duplicate pass key detected during publish.');
+      }
+      passMap.set(pass.codeDigest, pass);
+    }
+
+    // Commit passes, campaign, and audit together
+    this.passesByCampaign.set(params.campaign.campaignId, passMap);
+    this.campaignsById.set(params.campaign.campaignId, {
+      ...existing,
+      campaign: params.campaign,
+    });
+    const list = this.auditsByCampaign.get(params.campaign.campaignId) ?? [];
+    list.push(params.audit);
+    this.auditsByCampaign.set(params.campaign.campaignId, list);
+
+    return { campaign: params.campaign, idempotentReplay: false };
+  }
+
+  async listCampaignPasses(campaignId: string): Promise<PassRecord[]> {
+    const map = this.passesByCampaign.get(campaignId);
+    if (!map) return [];
+    return [...map.values()].sort((a, b) => a.studentId.localeCompare(b.studentId));
+  }
+
+  async getPassByDigest(campaignId: string, codeDigest: string): Promise<PassRecord | null> {
+    return this.passesByCampaign.get(campaignId)?.get(codeDigest) ?? null;
   }
 
   async listAuditEvents(campaignId: string): Promise<AuditRecord[]> {

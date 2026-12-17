@@ -567,6 +567,12 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /v1/campaigns/{id}/actions/{action}
             Method: POST
+        CampaignPassesGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/campaigns/{id}/passes
+            Method: GET
     Metadata:
       BuildMethod: esbuild
       BuildProperties:

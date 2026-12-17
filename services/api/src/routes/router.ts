@@ -5,6 +5,7 @@ import {
   assertExpectedVersion,
   assertStaffAuthorized,
   calculateCampaignAllocation,
+  computeFamilyPassStatus,
   DEFAULT_TIMEZONE,
   DomainError,
   IsoCalendarDateSchema,
@@ -15,9 +16,22 @@ import {
   transitionCampaign,
   type ApiError,
   type Campaign,
+  type PassRecord,
 } from '@poshanpass/domain';
-import type { DocumentStoragePort, TextractStarterPort } from '../adapters/ports.js';
+import type {
+  AudioSynthesisPort,
+  DocumentStoragePort,
+  TextractStarterPort,
+  TokenSecretPort,
+} from '../adapters/ports.js';
 import { authenticateStaffRequest } from '../auth/jwt.js';
+import {
+  derivePickupCode,
+  generateCampaignPassEntries,
+  signFamilyToken,
+  verifyFamilyToken,
+} from '../crypto/tokens.js';
+import { composeFamilyMessages, formatGroupedCode, TEMPLATE_VERSION } from '../family/templates.js';
 import { MAX_UPLOAD_BYTES, validateUploadedDocument } from '../files/validator.js';
 import type { PoshanPassRepository, StoredFileRecord, StoredNoticeRecord } from '../repos/types.js';
 
@@ -48,6 +62,7 @@ export interface StaffHandlerDeps {
   repo: PoshanPassRepository;
   storage?: DocumentStoragePort;
   textractStarter?: TextractStarterPort;
+  tokenSecret?: TokenSecretPort;
   localAuthMode?: boolean;
   now?: () => string;
 }
@@ -632,13 +647,6 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
           throw new DomainError('NOT_FOUND', `Unsupported campaign action: ${action}`);
         }
 
-        if (action === 'publish') {
-          throw new DomainError(
-            'VALIDATION_ERROR',
-            'Atomic pass publication is implemented in Phase 5.',
-          );
-        }
-
         const auth = await authenticateStaffRequest(event, deps.repo, authOpts);
         const existing = await deps.repo.getCampaign(campaignId);
         if (!existing || existing.schoolId !== auth.staff.schoolId) {
@@ -677,6 +685,56 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
           ...(body.reason ? { reason: body.reason } : {}),
         };
 
+        if (action === 'publish') {
+          if (result.idempotentReplay) {
+            return jsonResponse(200, {
+              campaign: result.campaign,
+              idempotentReplay: true,
+              releaseReservedDates: false,
+            });
+          }
+
+          if (!deps.tokenSecret) {
+            throw new DomainError('VALIDATION_ERROR', 'Token signing secret adapter is not configured.');
+          }
+          if (!result.campaign.snapshot) {
+            throw new DomainError('VALIDATION_ERROR', 'Approved campaign snapshot is missing.');
+          }
+
+          const secret = await deps.tokenSecret.getSigningSecret();
+          const generated = generateCampaignPassEntries({
+            secret,
+            campaignId: existing.campaignId,
+            allocations: result.campaign.snapshot.allocations,
+          });
+
+          const passes: PassRecord[] = generated.map((entry) => ({
+            campaignId: existing.campaignId,
+            codeDigest: entry.codeDigest,
+            studentId: entry.allocation.studentId,
+            studentRef: entry.allocation.studentRef,
+            grade: entry.allocation.grade,
+            band: entry.allocation.band,
+            grainGrams: entry.allocation.grainGrams,
+            materialCostPaise: entry.allocation.materialCostPaise,
+            state: 'ISSUED',
+            derivationCounter: entry.derivationCounter,
+          }));
+
+          const pubResult = await deps.repo.publishCampaignWithPasses({
+            campaign: result.campaign,
+            expectedVersion: body.expectedVersion,
+            passes,
+            audit,
+          });
+
+          return jsonResponse(200, {
+            campaign: pubResult.campaign,
+            idempotentReplay: pubResult.idempotentReplay,
+            releaseReservedDates: false,
+          });
+        }
+
         if (action === 'approve') {
           await deps.repo.approveCampaignWithDateReservations({
             campaign: result.campaign,
@@ -699,6 +757,85 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
           campaign: result.campaign,
           releaseReservedDates: result.releaseReservedDates,
         });
+      }
+
+      const passesMatch = /^\/v1\/campaigns\/([^/]+)\/passes$/.exec(path);
+      if (passesMatch && method === 'GET') {
+        const campaignId = safeDecodePathParam(passesMatch[1]!);
+        const auth = await authenticateStaffRequest(event, deps.repo, authOpts);
+        assertStaffAuthorized(auth.staff, 'campaign:passes:list', {
+          districtId: auth.staff.districtId,
+          schoolId: auth.staff.schoolId,
+        });
+
+        const campaign = await deps.repo.getCampaign(campaignId);
+        if (!campaign || campaign.schoolId !== auth.staff.schoolId) {
+          throw new DomainError('NOT_FOUND', 'Campaign not found.');
+        }
+        if (campaign.state !== 'PUBLISHED') {
+          throw new DomainError(
+            'INVALID_STATE_TRANSITION',
+            'Delivery previews are only available for published campaigns.',
+          );
+        }
+        if (!deps.tokenSecret) {
+          throw new DomainError('VALIDATION_ERROR', 'Token signing secret adapter is not configured.');
+        }
+
+        const secret = await deps.tokenSecret.getSigningSecret();
+        const passes = await deps.repo.listCampaignPasses(campaign.campaignId);
+
+        const rawLimit = event.queryStringParameters?.['limit'];
+        const limit = rawLimit ? Number(rawLimit) : 20;
+        if (!Number.isInteger(limit) || limit < 1 || limit > 80) {
+          throw new DomainError('VALIDATION_ERROR', 'limit must be an integer between 1 and 80.');
+        }
+        const rawOffset = event.queryStringParameters?.['cursor'];
+        const offset = rawOffset ? Number(rawOffset) : 0;
+        if (!Number.isInteger(offset) || offset < 0) {
+          throw new DomainError('VALIDATION_ERROR', 'Invalid pagination cursor.');
+        }
+
+        const slice = passes.slice(offset, offset + limit);
+        const previews = slice.map((pass) => {
+          const code = derivePickupCode({
+            secret,
+            campaignId: campaign.campaignId,
+            studentId: pass.studentId,
+            counter: pass.derivationCounter,
+          });
+          const { token, expiresAtEpochSeconds } = signFamilyToken({
+            secret,
+            campaignId: campaign.campaignId,
+            codeDigest: pass.codeDigest,
+            pickupWindowEndsAtIso: campaign.pickupWindow.endsAt,
+          });
+          const messages = composeFamilyMessages({
+            status: computeFamilyPassStatus(pass.state, campaign.state, campaign.pickupWindow),
+            grainGrams: pass.grainGrams,
+            pickupSite: campaign.pickupSite,
+            pickupWindow: campaign.pickupWindow,
+            pickupCode: code,
+          });
+
+          return {
+            previewLabel: 'Demo delivery preview',
+            studentRef: pass.studentRef,
+            grade: pass.grade,
+            band: pass.band,
+            grainGrams: pass.grainGrams,
+            materialCostPaise: pass.materialCostPaise,
+            state: pass.state,
+            passPath: `/pass#${token}`,
+            groupedCode: formatGroupedCode(code),
+            expiresAt: new Date(expiresAtEpochSeconds * 1000).toISOString(),
+            englishMessage: messages.englishText,
+            hindiMessage: messages.hindiText,
+          };
+        });
+
+        const nextCursor = offset + slice.length < passes.length ? String(offset + slice.length) : null;
+        return jsonResponse(200, { items: previews, nextCursor, total: passes.length });
       }
 
       const rosterMatch = /^\/v1\/schools\/([^/]+)\/roster$/.exec(path);
@@ -797,27 +934,124 @@ async function buildCampaignDraft(params: {
   };
 }
 
+const FamilyTokenRequestSchema = z.object({
+  token: z.string().min(1),
+});
+
+export interface FamilyHandlerDeps {
+  repo: PoshanPassRepository;
+  tokenSecret: TokenSecretPort;
+  audio?: AudioSynthesisPort;
+  nowMs?: () => number;
+}
+
 /**
- * Creates the public family HTTP API handler (Phase 5 expands token verification and Polly audio).
+ * Creates the public family HTTP API handler with constant-time token verification,
+ * Cache-Control: no-store, and Hindi Polly audio synthesis.
  */
-export function createFamilyHttpHandler() {
+export function createFamilyHttpHandler(deps: FamilyHandlerDeps) {
+  const nowMs = deps.nowMs ?? (() => Date.now());
+
   return async (event: APIGatewayProxyEventV2): Promise<APIGatewayProxyStructuredResultV2> => {
     const requestId = event.requestContext.requestId || 'local-req';
     const { method, path } = getMethodAndPath(event);
     const noStoreHeaders = { 'cache-control': 'no-store' };
 
-    if (method === 'POST' && (path === '/v1/family/pass' || path === '/v1/family/audio')) {
-      const mapped = toApiError(
-        new DomainError('PASS_UNAVAILABLE', 'This pass link is not available.'),
-        requestId,
-      );
+    try {
+      if (method === 'POST' && (path === '/v1/family/pass' || path === '/v1/family/audio')) {
+        const body = parseJsonBody(event, FamilyTokenRequestSchema);
+        const secret = await deps.tokenSecret.getSigningSecret();
+        const currentMs = nowMs();
+
+        // Verify signature before any database lookup
+        const claims = verifyFamilyToken({
+          secret,
+          token: body.token,
+          nowEpochSeconds: Math.floor(currentMs / 1000),
+        });
+
+        const [campaign, pass] = await Promise.all([
+          deps.repo.getCampaign(claims.cid),
+          deps.repo.getPassByDigest(claims.cid, claims.pid),
+        ]);
+
+        if (!campaign || !pass) {
+          throw new DomainError('PASS_UNAVAILABLE', 'This pass link is not available.');
+        }
+
+        const status = computeFamilyPassStatus(
+          pass.state,
+          campaign.state,
+          campaign.pickupWindow,
+          currentMs,
+        );
+
+        if (status === 'UNAVAILABLE') {
+          throw new DomainError('PASS_UNAVAILABLE', 'This pass link is not available.');
+        }
+
+        const showCode = status === 'OPEN' || status === 'UPCOMING';
+        const pickupCode = showCode
+          ? derivePickupCode({
+              secret,
+              campaignId: campaign.campaignId,
+              studentId: pass.studentId,
+              counter: pass.derivationCounter,
+            })
+          : undefined;
+
+        const messages = composeFamilyMessages({
+          status,
+          grainGrams: pass.grainGrams,
+          pickupSite: campaign.pickupSite,
+          pickupWindow: campaign.pickupWindow,
+          ...(pickupCode !== undefined ? { pickupCode } : {}),
+        });
+
+        if (path === '/v1/family/pass') {
+          return jsonResponse(
+            200,
+            {
+              status,
+              grainGrams: pass.grainGrams,
+              materialCostPaise: pass.materialCostPaise,
+              band: pass.band,
+              approvedDates: campaign.snapshot?.approvedWorkingDates ?? [],
+              pickupSite: campaign.pickupSite,
+              pickupWindow: campaign.pickupWindow,
+              ...(pickupCode !== undefined ? { pickupCode } : {}),
+              ...(pass.receipt && status === 'COLLECTED' ? { receipt: pass.receipt } : {}),
+              englishText: messages.englishText,
+              hindiText: messages.hindiText,
+            },
+            noStoreHeaders,
+          );
+        }
+
+        // POST /v1/family/audio
+        if (!deps.audio) {
+          throw new DomainError('VALIDATION_ERROR', 'Audio synthesis service is unavailable.');
+        }
+
+        const audioResult = await deps.audio.synthesizeHindiSpeech({
+          templateVersion: TEMPLATE_VERSION,
+          text: messages.hindiAudioScript,
+        });
+
+        return jsonResponse(
+          200,
+          {
+            ...audioResult,
+            hindiText: messages.hindiText,
+          },
+          noStoreHeaders,
+        );
+      }
+
+      throw new DomainError('NOT_FOUND', `Route ${method} ${path} not found.`);
+    } catch (err) {
+      const mapped = toApiError(err, requestId);
       return errorResponse(mapped.statusCode, mapped.body, noStoreHeaders);
     }
-
-    const mapped = toApiError(
-      new DomainError('NOT_FOUND', `Route ${method} ${path} not found.`),
-      requestId,
-    );
-    return errorResponse(mapped.statusCode, mapped.body, noStoreHeaders);
   };
 }

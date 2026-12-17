@@ -7,6 +7,7 @@ import {
   createStaffHttpHandler,
   Keys,
   MemoryPoshanPassRepository,
+  MemoryTokenSecret,
   REQUIRED_STAFF_SCOPE,
   seedFixturesIntoRepository,
 } from '../src/index.js';
@@ -227,8 +228,14 @@ describe('Phase 3 auth, scope enforcement, and keys', () => {
   });
 
   it('sets no-store header on family API responses', async () => {
-    const familyHandler = createFamilyHttpHandler();
-    const res = await familyHandler(makeEvent('POST', '/v1/family/pass'));
+    const repo = new MemoryPoshanPassRepository();
+    const familyHandler = createFamilyHttpHandler({
+      repo,
+      tokenSecret: new MemoryTokenSecret(),
+    });
+    const ev = makeEvent('POST', '/v1/family/pass');
+    ev.body = JSON.stringify({ token: 'invalid-token' });
+    const res = await familyHandler(ev);
     expect(res.statusCode).toBe(404);
     expect(res.headers?.['cache-control']).toBe('no-store');
   });

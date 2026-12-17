@@ -1,7 +1,12 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
-import { MemoryDocumentStorage, MemoryTextractStarter } from './adapters/memoryAdapters.js';
+import {
+  MemoryAudioSynthesisAdapter,
+  MemoryDocumentStorage,
+  MemoryTextractStarter,
+  MemoryTokenSecret,
+} from './adapters/memoryAdapters.js';
 import { MemoryPoshanPassRepository } from './repos/memoryRepo.js';
 import { createFamilyHttpHandler, createStaffHttpHandler } from './routes/router.js';
 import { seedFixturesIntoRepository } from './seed.js';
@@ -71,14 +76,17 @@ export async function createLocalDevServer() {
   await seedFixturesIntoRepository(repo);
   const storage = new MemoryDocumentStorage();
   const textractStarter = new MemoryTextractStarter(repo, storage);
+  const tokenSecret = new MemoryTokenSecret();
+  const audio = new MemoryAudioSynthesisAdapter();
 
   const staffHandler = createStaffHttpHandler({
     repo,
     storage,
     textractStarter,
+    tokenSecret,
     localAuthMode: true,
   });
-  const familyHandler = createFamilyHttpHandler();
+  const familyHandler = createFamilyHttpHandler({ repo, tokenSecret, audio });
 
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const origin = req.headers.origin;
@@ -106,6 +114,14 @@ export async function createLocalDevServer() {
       res.statusCode = 204;
       res.setHeader('x-local-version-id', versionId);
       res.end();
+      return;
+    }
+
+    if (method === 'GET' && url.pathname.startsWith('/v1/local-audio/')) {
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(Buffer.from([0xff, 0xfb, 0x90, 0x00]));
       return;
     }
 

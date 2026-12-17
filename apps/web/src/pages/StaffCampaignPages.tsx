@@ -11,10 +11,26 @@ interface CampaignDetailResponse {
   approval: ApprovalOrder | null;
 }
 
+interface DeliveryPreviewItem {
+  previewLabel: string;
+  studentRef: string;
+  grade: string;
+  band: string;
+  grainGrams: number;
+  materialCostPaise: number | null;
+  state: string;
+  passPath: string;
+  groupedCode: string;
+  expiresAt: string;
+  englishMessage: string;
+  hindiMessage: string;
+}
+
 export function StaffCampaignDetailPage() {
   const { id = 'demo-campaign' } = useParams();
   const { session } = useStaffAuth();
   const [detail, setDetail] = useState<CampaignDetailResponse | null>(null);
+  const [previews, setPreviews] = useState<DeliveryPreviewItem[]>([]);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -31,8 +47,19 @@ export function StaffCampaignDetailPage() {
           `/v1/campaigns/${encodeURIComponent(id)}`,
           { token: session.token },
         );
-        if (!cancelled) {
-          setDetail(res);
+        if (cancelled) return;
+        setDetail(res);
+
+        if (res.campaign.state === 'PUBLISHED' && session.role === 'COORDINATOR') {
+          const passesRes = await apiFetch<{ items: DeliveryPreviewItem[] }>(
+            `/v1/campaigns/${encodeURIComponent(id)}/passes`,
+            { token: session.token },
+          );
+          if (!cancelled) {
+            setPreviews(passesRes.items);
+          }
+        } else if (!cancelled) {
+          setPreviews([]);
         }
       } catch (err) {
         if (!cancelled) {
@@ -45,7 +72,9 @@ export function StaffCampaignDetailPage() {
     };
   }, [session, id]);
 
-  const handleAction = async (action: 'submit' | 'return' | 'approve' | 'cancel' | 'close') => {
+  const handleAction = async (
+    action: 'submit' | 'return' | 'approve' | 'publish' | 'cancel' | 'close',
+  ) => {
     if (!session || !detail) return;
     try {
       setError(null);
@@ -61,7 +90,17 @@ export function StaffCampaignDetailPage() {
         },
       );
       setDetail({ ...detail, campaign: res.campaign });
-      setStatusMessage(`Campaign moved to ${res.campaign.state} (version ${res.campaign.version}).`);
+      setStatusMessage(
+        `Campaign moved to ${res.campaign.state} (version ${res.campaign.version}).`,
+      );
+
+      if (res.campaign.state === 'PUBLISHED' && session.role === 'COORDINATOR') {
+        const passesRes = await apiFetch<{ items: DeliveryPreviewItem[] }>(
+          `/v1/campaigns/${encodeURIComponent(res.campaign.campaignId)}/passes`,
+          { token: session.token },
+        );
+        setPreviews(passesRes.items);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : `Failed to ${action}`);
     }
@@ -71,7 +110,9 @@ export function StaffCampaignDetailPage() {
     <section aria-labelledby="campaign-detail-heading">
       <div className={styles.card}>
         <span className={styles.badge}>
-          {detail ? `${detail.campaign.state} · v${detail.campaign.version}` : 'Phase 4 Review & Draft Shell'}
+          {detail
+            ? `${detail.campaign.state} · v${detail.campaign.version}`
+            : 'Phase 5 Campaign & Preview Shell'}
         </span>
         <h1 id="campaign-detail-heading">Campaign: {id}</h1>
         {error && (
@@ -87,7 +128,7 @@ export function StaffCampaignDetailPage() {
         {!detail ? (
           <p className={styles.muted}>
             {id === 'demo-campaign' || id === 'new'
-              ? 'Drafting, two-source distinct-identity review, atomic date reservations, and publication connect to live API records when a saved campaign ID is opened.'
+              ? 'Drafting, two-source distinct-identity review, atomic pass publication, and demo delivery previews load here when viewing a saved campaign.'
               : 'Loading campaign record…'}
           </p>
         ) : (
@@ -95,7 +136,8 @@ export function StaffCampaignDetailPage() {
             <p>
               <strong>Pickup site:</strong> {detail.campaign.pickupSite.label} ·{' '}
               <strong>Planned:</strong> {detail.campaign.snapshot?.totalStudents ?? 0} students,{' '}
-              {detail.campaign.snapshot?.totalPlannedGrainGrams ?? 0} g
+              {detail.campaign.snapshot?.totalPlannedGrainGrams ?? 0} g ·{' '}
+              <strong>Issued:</strong> {detail.campaign.issuedCount}
             </p>
             <div className={styles.splitGrid}>
               <div className={`${styles.card} ${styles.sourceNoticePanel}`}>
@@ -121,6 +163,16 @@ export function StaffCampaignDetailPage() {
                 onClick={() => handleAction('submit')}
               >
                 Submit for approval
+              </button>
+            )}
+
+            {session?.role === 'COORDINATOR' && detail.campaign.state === 'APPROVED' && (
+              <button
+                type="button"
+                className={styles.buttonPrimary}
+                onClick={() => handleAction('publish')}
+              >
+                Publish all passes
               </button>
             )}
 
@@ -163,6 +215,29 @@ export function StaffCampaignDetailPage() {
           </Link>
         </p>
       </div>
+
+      {previews.length > 0 && (
+        <section aria-labelledby="delivery-previews-heading">
+          <h2 id="delivery-previews-heading">Demo delivery previews ({previews.length})</h2>
+          {previews.map((item) => (
+            <article key={item.studentRef} className={styles.card}>
+              <span className={styles.badgeWarn}>{item.previewLabel}</span>
+              <h3>
+                {item.studentRef} · Grade {item.grade} ({item.band})
+              </h3>
+              <p>
+                <strong>Foodgrain:</strong> {item.grainGrams} g · <strong>Code:</strong>{' '}
+                <code>{item.groupedCode}</code>
+              </p>
+              <p className={styles.muted} lang="hi">
+                {item.hindiMessage}
+              </p>
+              <p className={styles.muted}>{item.englishMessage}</p>
+              <Link to={item.passPath}>Open mobile pass preview</Link>
+            </article>
+          ))}
+        </section>
+      )}
     </section>
   );
 }

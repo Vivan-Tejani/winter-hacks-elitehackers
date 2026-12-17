@@ -1,13 +1,16 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { DomainError } from '@poshanpass/domain';
 import { extractNoticeSuggestions } from '@poshanpass/ocr';
 import type { AllowedContentType } from '../files/validator.js';
 import type { PoshanPassRepository } from '../repos/types.js';
 import type {
+  AudioSynthesisPort,
+  AudioSynthesisResult,
   DocumentStoragePort,
   PinnedObjectMetadata,
   PresignedUploadPost,
   TextractStarterPort,
+  TokenSecretPort,
 } from './ports.js';
 
 /**
@@ -62,10 +65,6 @@ export class MemoryDocumentStorage implements DocumentStoragePort {
   }
 }
 
-/**
- * Local Textract starter simulation that runs extractNoticeSuggestions on embedded text lines
- * when configured with a resolver, allowing offline testing of the full OCR pipeline.
- */
 export class MemoryTextractStarter implements TextractStarterPort {
   constructor(
     private readonly repo?: PoshanPassRepository,
@@ -100,5 +99,35 @@ export class MemoryTextractStarter implements TextractStarterPort {
     }
 
     return { jobId };
+  }
+}
+
+export class MemoryTokenSecret implements TokenSecretPort {
+  constructor(private readonly secret = 'poshanpass-local-dev-signing-secret-do-not-use-in-prod') {}
+
+  async getSigningSecret(): Promise<string> {
+    return this.secret;
+  }
+}
+
+export class MemoryAudioSynthesisAdapter implements AudioSynthesisPort {
+  private readonly cache = new Set<string>();
+
+  async synthesizeHindiSpeech(params: {
+    templateVersion: string;
+    text: string;
+  }): Promise<AudioSynthesisResult> {
+    const hash = createHash('sha256')
+      .update(`${params.templateVersion}|Kajal|neural|${params.text}`)
+      .digest('hex');
+    const cacheHit = this.cache.has(hash);
+    this.cache.add(hash);
+
+    return {
+      audioUrl: `/v1/local-audio/${hash}.mp3`,
+      expiresAt: new Date(Date.now() + 300_000).toISOString(),
+      voiceId: 'Kajal',
+      cacheHit,
+    };
   }
 }

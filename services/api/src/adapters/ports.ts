@@ -32,3 +32,21 @@ export interface TextractStarterPort {
     jobTag: string;
   }): Promise<{ jobId: string }>;
 }
+
+export interface TokenSecretPort {
+  getSigningSecret(): Promise<string>;
+}
+
+export interface AudioSynthesisResult {
+  audioUrl: string;
+  expiresAt: string;
+  voiceId: 'Kajal' | 'Aditi';
+  cacheHit: boolean;
+}
+
+export interface AudioSynthesisPort {
+  synthesizeHindiSpeech(params: {
+    templateVersion: string;
+    text: string;
+  }): Promise<AudioSynthesisResult>;
+}

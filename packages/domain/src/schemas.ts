@@ -207,6 +207,7 @@ export type PassReceipt = z.infer<typeof PassReceiptSchema>;
 export const PassRecordSchema = z.object({
   campaignId: z.string().min(1),
   codeDigest: z.string().min(1),
+  studentId: z.string().min(1),
   studentRef: z.string().min(1),
   grade: EligibleGradeSchema,
   band: StudentBandSchema,

@@ -27,12 +27,12 @@ test.describe('Phase 1 route shells', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 740 });
-    await page.goto('/pass#sample-fragment-token');
+    await page.goto('/pass');
 
     await expect(
       page.getByRole('heading', { name: 'PoshanPass — Family Pickup Pass' }),
     ).toBeVisible();
-    await expect(page.getByText(/Pass fragment detected locally in browser/)).toBeVisible();
+    await expect(page.getByText(/Open a signed family link/)).toBeVisible();
 
     const hasHorizontalOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -43,5 +43,8 @@ test.describe('Phase 1 route shells', () => {
     await expect(
       page.getByRole('heading', { name: 'पोषणपास — परिवार पिकअप पास' }),
     ).toBeVisible();
+
+    await page.goto('/pass#tampered-token');
+    await expect(page.getByText(/पास उपलब्ध नहीं है|Pass unavailable/)).toBeVisible();
   });
 });

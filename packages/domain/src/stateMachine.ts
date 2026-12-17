@@ -94,13 +94,15 @@ export interface TransitionCampaignResult {
 export function transitionCampaign(input: TransitionCampaignInput): TransitionCampaignResult {
   const { campaign, actor, action, expectedVersion, nowUtc, reason, notice, approval } = input;
 
-  // Idempotent retry for publish on an already PUBLISHED campaign with matching version/snapshot
+  // Idempotent retry for publish on an already PUBLISHED campaign (handles lost-response retries)
   if (action === 'publish' && campaign.state === 'PUBLISHED') {
     assertStaffAuthorized(actor, 'campaign:publish', {
       districtId: campaign.districtId,
       schoolId: campaign.schoolId,
     });
-    assertExpectedVersion(campaign.version, expectedVersion);
+    if (expectedVersion !== campaign.version && expectedVersion !== campaign.version - 1) {
+      assertExpectedVersion(campaign.version, expectedVersion);
+    }
     return {
       campaign,
       idempotentReplay: true,

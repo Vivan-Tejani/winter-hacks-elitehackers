@@ -2,6 +2,7 @@ import type {
   ApprovalOrder,
   Campaign,
   NoticeRecord,
+  PassRecord,
   PolicyVersion,
   RosterEntry,
   School,
@@ -102,5 +103,13 @@ export interface PoshanPassRepository {
     audit: AuditRecord;
     datesToRelease?: readonly string[];
   }): Promise<void>;
+  publishCampaignWithPasses(params: {
+    campaign: Campaign;
+    expectedVersion: number;
+    passes: readonly PassRecord[];
+    audit: AuditRecord;
+  }): Promise<{ campaign: Campaign; idempotentReplay: boolean }>;
+  listCampaignPasses(campaignId: string): Promise<PassRecord[]>;
+  getPassByDigest(campaignId: string, codeDigest: string): Promise<PassRecord | null>;
   listAuditEvents(campaignId: string): Promise<AuditRecord[]>;
 }
