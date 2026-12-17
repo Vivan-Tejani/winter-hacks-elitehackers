@@ -1,0 +1,33 @@
+# PoshanPass — shared changelog
+
+Use this file for decisions and completed work the whole team needs to know about. Keep the newest entries first. Link the relevant issue, pull request, test results, or source when available. This baseline records design changes only.
+
+## 1.0 design baseline · 17 December 2026
+
+| Ref | Status | Decision or change | Reason and effect |
+|---|---|---|---|
+| D01 | Documented | Created the [PRD](POSHANPASS-PRD.md) and [build and operations guide](POSHANPASS-BUILD-GUIDE.md). | These define the agreed product and an implementation path from an empty repo. |
+| D02 | Documented | Replaced automatic distribution on closure with a separate authority and approval gate. | An uploaded closure order is evidence for review. Publication requires the verified approval and explicit dates. The Ludhiana example is evidence of interrupted meals, with no verified support order found for that case. |
+| D03 | Documented | Defined a fictional school, synthetic records, mobile pickup pass, Hindi audio, and labelled delivery preview. | The team has no institutional data access. The demo can still show a real approval-to-pickup workflow using fictional inputs. Live SMS, voice calls, and official system integrations are outside the baseline. |
+| D04 | Documented | Added explicit working-day selection, immutable policy versions, and separate grain and cost amounts. | Rates and eligibility depend on the applicable authority and dates. Use reference figures to illustrate the demo and verify current local rules before a pilot. Bal Vatika is supported as a separate band when explicitly included. |
+| D05 | Documented | Set OCR to Textract raw text detection with human verification. | Hindi is covered by supported text APIs. Gurmukhi or unreadable notices use manual entry. OCR informs review only. |
+| D06 | Documented | Replaced asynchronous pass batch issuance from the earlier draft with one DynamoDB transaction. | The demo cap of 80 students makes all-or-nothing publication feasible and removes partial-batch recovery. OCR remains asynchronous. |
+| D07 | Documented | Specified role and school scopes, protected family links, one-time pickup, request retries, and a reconciled report. | Protect parent-facing access and keep network retries or duplicate attempts from producing extra collections. |
+| D08 | Documented | Kept future scope open at the notice, policy, delivery, pickup, and reporting interfaces. | The product team can propose additions later without changing the initial workflow or rewriting approved historical data. |
+
+### Research decisions
+
+- **Used.** The attached *PoshanPass Feasibility and Policy Research* informed the winter problem framing, the difference between a missed school meal and approval for distribution, state-system overlap, Hindi/Gurmukhi extraction limits, and the delivery preview decision. The PRD and build guide link to the public sources that support the adopted facts.
+- **Qualified.** May 2025 material-cost values are dated reference figures. The prototype uses versioned sample policy data. A future operator would verify current rates and authority for each jurisdiction. The documentation makes no nationwide novelty, rollout, beneficiary-count, or cost guarantee.
+- **Set aside.** DLT settings, live phone delivery, fiscal contribution ratios, and legal conclusions for production are outside the demo workflow. Their inclusion in the research does not make them requirements.
+- **Verification at this entry.** Reviewed the research report and linked policy and service references. Application code, AWS deployment, and runtime tests have not started.
+
+## Unreleased
+
+Add new work here. Use one entry per delivered behaviour or decision and move it into a dated release when the team is ready.
+
+| Date | Owner | Type | Change and reason | Affected workflow or data | Evidence / verification | Status |
+|---|---|---|---|---|---|---|
+| YYYY-MM-DD | Name | Added / Changed / Fixed / Decision | What changed and why | Screen, API, policy, data or operations | PR, test, or source link | Proposed / Implemented / Verified |
+
+For a policy or architecture decision, include the options considered, the choice, effective version, and whether older snapshots or clients need migration. If a new decision supersedes one above, reference its decision ID. For a defect, state how it was triggered, the user-visible fix, and how it was verified.
