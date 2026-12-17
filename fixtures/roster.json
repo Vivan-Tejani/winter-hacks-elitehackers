@@ -1,0 +1,50 @@
+[
+  {
+    "studentId": "stu-001",
+    "studentRef": "SYN-BV-001",
+    "grade": "BAL_VATIKA",
+    "active": true
+  },
+  {
+    "studentId": "stu-002",
+    "studentRef": "SYN-PRI-002",
+    "grade": "I",
+    "active": true
+  },
+  {
+    "studentId": "stu-003",
+    "studentRef": "SYN-PRI-003",
+    "grade": "III",
+    "active": true
+  },
+  {
+    "studentId": "stu-004",
+    "studentRef": "SYN-PRI-004",
+    "grade": "V",
+    "active": true
+  },
+  {
+    "studentId": "stu-005",
+    "studentRef": "SYN-UPR-005",
+    "grade": "VI",
+    "active": true
+  },
+  {
+    "studentId": "stu-006",
+    "studentRef": "SYN-UPR-006",
+    "grade": "VII",
+    "active": true
+  },
+  {
+    "studentId": "stu-007",
+    "studentRef": "SYN-UPR-007",
+    "grade": "VIII",
+    "active": true
+  },
+  {
+    "studentId": "stu-008",
+    "studentRef": "SYN-EXC-008",
+    "grade": "IX",
+    "active": true
+  }
+]

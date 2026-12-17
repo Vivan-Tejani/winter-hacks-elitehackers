@@ -1,0 +1,27 @@
+[
+  {
+    "cognitoSub": "demo-sub-coordinator-01",
+    "role": "COORDINATOR",
+    "districtId": "dist-demo-sim-01",
+    "schoolId": "school-demo-01",
+    "displayRoleLabel": "Demo School Coordinator (Fictional)",
+    "active": true
+  },
+  {
+    "cognitoSub": "demo-sub-approver-01",
+    "role": "APPROVER",
+    "districtId": "dist-demo-sim-01",
+    "schoolId": "school-demo-01",
+    "displayRoleLabel": "Demo District Approver (Fictional)",
+    "active": true
+  },
+  {
+    "cognitoSub": "demo-sub-operator-01",
+    "role": "OPERATOR",
+    "districtId": "dist-demo-sim-01",
+    "schoolId": "school-demo-01",
+    "pickupSiteId": "site-hall-01",
+    "displayRoleLabel": "Demo Pickup Operator (Fictional)",
+    "active": true
+  }
+]

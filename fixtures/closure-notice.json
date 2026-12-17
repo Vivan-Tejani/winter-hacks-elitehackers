@@ -1,0 +1,14 @@
+{
+  "noticeId": "notice-demo-winter-01",
+  "schoolId": "school-demo-01",
+  "fileId": "file-closure-notice-01",
+  "s3VersionId": "v1-closure-fixture",
+  "status": "CONFIRMED",
+  "issuer": "Office of the Fictional District Education Officer (Demo)",
+  "orderReference": "DEMO/WINTER/CLOSURE/2026-01",
+  "confirmedDates": ["2026-01-19", "2026-01-20", "2026-01-21"],
+  "coveredBands": ["BAL_VATIKA", "PRIMARY", "UPPER_PRIMARY"],
+  "updatedAt": "2026-12-18T00:00:00Z",
+  "confirmedAt": "2026-12-18T00:00:00Z",
+  "confirmedBySub": "demo-sub-coordinator-01"
+}

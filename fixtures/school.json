@@ -1,0 +1,15 @@
+{
+  "schoolId": "school-demo-01",
+  "districtId": "dist-demo-sim-01",
+  "displayName": "Govt. Composite Demo School (Fictional)",
+  "schoolType": "COMPOSITE",
+  "permittedBands": ["BAL_VATIKA", "PRIMARY", "UPPER_PRIMARY"],
+  "pickupSites": [
+    {
+      "siteId": "site-hall-01",
+      "label": "Demo School Hall",
+      "instructions": "Use the main school gate and present your 10-digit pickup code at Hall Counter 1.",
+      "instructionsHi": "मुख्य स्कूल गेट से प्रवेश करें और हॉल काउंटर 1 पर अपना 10 अंकों का पिकअप कोड दिखाएं।"
+    }
+  ]
+}

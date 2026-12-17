@@ -1,0 +1,14 @@
+{
+  "approvalId": "approval-demo-winter-01",
+  "districtId": "dist-demo-sim-01",
+  "schoolId": "school-demo-01",
+  "fileId": "file-approval-order-01",
+  "s3VersionId": "v1-approval-fixture",
+  "status": "VERIFIED",
+  "issuer": "Fictional District Administration — Winter Relief Direction (Demo)",
+  "orderReference": "DEMO/FSA/ORDER/2026-09",
+  "approvedDates": ["2026-01-19", "2026-01-20", "2026-01-21"],
+  "approvedBands": ["BAL_VATIKA", "PRIMARY", "UPPER_PRIMARY"],
+  "verifiedAt": "2026-12-18T00:05:00Z",
+  "verifiedBySub": "demo-sub-approver-01"
+}
