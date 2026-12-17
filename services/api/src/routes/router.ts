@@ -1102,6 +1102,7 @@ async function buildCampaignDraft(params: {
     policy,
     selectedDates: params.body.selectedDates,
     selectedBands: params.body.selectedBands,
+    allowPendingApproval: true,
   });
 
   const campaign: Campaign = {

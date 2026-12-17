@@ -1,6 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import type { ApprovalOrder, Campaign, NoticeRecord } from '@poshanpass/domain';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import type {
+  ApprovalOrder,
+  Campaign,
+  NoticeRecord,
+  School,
+  StaffAssignment,
+  StudentBand,
+} from '@poshanpass/domain';
 import { ApiClientError, apiFetch, getApiOrigin } from '../api/client.js';
 import { useStaffAuth } from './StaffLayout.js';
 import styles from './StaffShell.module.css';
@@ -44,6 +51,378 @@ interface ReportSummary {
     ENDED: number;
     CANCELLED: number;
   };
+}
+
+function defaultOpenWindowIso(): { startsAt: string; endsAt: string } {
+  const now = Date.now();
+  const startsAt = new Date(now - 30 * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const endsAt = new Date(now + 2 * 60 * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  return { startsAt, endsAt };
+}
+
+function NewCampaignDraftSection() {
+  const { session } = useStaffAuth();
+  const navigate = useNavigate();
+  const [school, setSchool] = useState<School | null>(null);
+  const [notices, setNotices] = useState<NoticeRecord[]>([]);
+  const [approvals, setApprovals] = useState<ApprovalOrder[]>([]);
+
+  const [selectedNoticeId, setSelectedNoticeId] = useState('');
+  const [selectedApprovalId, setSelectedApprovalId] = useState('');
+  const [datesCsv, setDatesCsv] = useState('2026-01-19, 2026-01-20, 2026-01-21');
+  const [bands, setBands] = useState<StudentBand[]>(['BAL_VATIKA', 'PRIMARY', 'UPPER_PRIMARY']);
+  const [pickupSiteId, setPickupSiteId] = useState('');
+  const [defaults] = useState(() => defaultOpenWindowIso());
+  const [startsAt, setStartsAt] = useState(defaults.startsAt);
+  const [endsAt, setEndsAt] = useState(defaults.endsAt);
+
+  // Separate approval upload state
+  const [approvalFile, setApprovalFile] = useState<File | null>(null);
+  const [approvalIssuer, setApprovalIssuer] = useState('Fictional District Administration');
+  const [approvalRef, setApprovalRef] = useState('DEMO/FSA/ORDER/2026-09');
+
+  const [error, setError] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!session) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const me = await apiFetch<{ staff: StaffAssignment; school: School | null }>('/v1/me', {
+          token: session.token,
+        });
+        if (cancelled) return;
+        setSchool(me.school);
+        if (me.school?.pickupSites[0]) {
+          setPickupSiteId(me.school.pickupSites[0].siteId);
+        }
+
+        const [noticesRes, approvalsRes] = await Promise.all([
+          apiFetch<{ items: NoticeRecord[] }>(
+            `/v1/schools/${encodeURIComponent(me.staff.schoolId)}/notices`,
+            { token: session.token },
+          ),
+          apiFetch<{ items: ApprovalOrder[] }>(
+            `/v1/schools/${encodeURIComponent(me.staff.schoolId)}/approvals`,
+            { token: session.token },
+          ),
+        ]);
+        if (cancelled) return;
+        const confirmed = noticesRes.items.filter((n) => n.status === 'CONFIRMED');
+        setNotices(confirmed);
+        if (confirmed[0]) setSelectedNoticeId(confirmed[0].noticeId);
+        setApprovals(approvalsRes.items);
+        if (approvalsRes.items[0]) setSelectedApprovalId(approvalsRes.items[0].approvalId);
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Unable to load drafting context');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [session]);
+
+  const toggleBand = (band: StudentBand) => {
+    setBands((prev) => (prev.includes(band) ? prev.filter((b) => b !== band) : [...prev, band]));
+  };
+
+  const handleAttachApproval = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!session || !approvalFile) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const contentType =
+        approvalFile.type === 'image/jpeg' || approvalFile.type === 'image/png'
+          ? approvalFile.type
+          : 'application/pdf';
+      const createdFile = await apiFetch<{
+        file: { fileId: string };
+        upload: { uploadUrl: string; fields: Record<string, string> };
+      }>('/v1/files', {
+        method: 'POST',
+        token: session.token,
+        body: { purpose: 'APPROVAL_ORDER', contentType },
+      });
+
+      if (createdFile.upload.uploadUrl.startsWith('/')) {
+        const upRes = await fetch(`${getApiOrigin()}${createdFile.upload.uploadUrl}`, {
+          method: 'PUT',
+          body: approvalFile,
+        });
+        if (!upRes.ok) throw new Error(`Approval upload failed (${upRes.status})`);
+      } else {
+        const formData = new FormData();
+        for (const [k, v] of Object.entries(createdFile.upload.fields)) {
+          formData.append(k, v);
+        }
+        formData.append('file', approvalFile);
+        const upRes = await fetch(createdFile.upload.uploadUrl, { method: 'POST', body: formData });
+        if (!upRes.ok) throw new Error(`Approval upload failed (${upRes.status})`);
+      }
+
+      await apiFetch(`/v1/files/${encodeURIComponent(createdFile.file.fileId)}/complete`, {
+        method: 'POST',
+        token: session.token,
+      });
+
+      const approvedDates = datesCsv
+        .split(',')
+        .map((d) => d.trim())
+        .filter(Boolean);
+      const createdApproval = await apiFetch<{ approval: ApprovalOrder }>('/v1/approvals', {
+        method: 'POST',
+        token: session.token,
+        body: {
+          fileId: createdFile.file.fileId,
+          issuer: approvalIssuer,
+          orderReference: approvalRef,
+          approvedDates,
+          approvedBands: bands,
+        },
+      });
+
+      setApprovals((prev) => [createdApproval.approval, ...prev]);
+      setSelectedApprovalId(createdApproval.approval.approvalId);
+      setStatusMessage(`Attached approval order ${createdApproval.approval.orderReference}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to attach approval order');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCreateDraft = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!session) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const selectedDates = datesCsv
+        .split(',')
+        .map((d) => d.trim())
+        .filter(Boolean);
+
+      const res = await apiFetch<{ campaign: Campaign }>('/v1/campaigns', {
+        method: 'POST',
+        token: session.token,
+        body: {
+          noticeId: selectedNoticeId,
+          approvalId: selectedApprovalId,
+          policyJurisdiction: 'DEMO-DIST-SIM',
+          policyVersion: 1,
+          selectedDates,
+          selectedBands: bands,
+          pickupSiteId,
+          pickupWindow: {
+            startsAt,
+            endsAt,
+            timezone: 'Asia/Kolkata',
+          },
+        },
+      });
+      navigate(`/staff/campaigns/${encodeURIComponent(res.campaign.campaignId)}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create campaign draft');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <section aria-labelledby="new-campaign-heading">
+      <div className={styles.card}>
+        <span className={styles.badge}>Coordinator Draft</span>
+        <h1 id="new-campaign-heading">New campaign draft</h1>
+        {error && (
+          <div className={styles.errorBox} role="alert">
+            {error}
+          </div>
+        )}
+        {statusMessage && (
+          <div className={styles.badge} role="status">
+            {statusMessage}
+          </div>
+        )}
+
+        <form className={`${styles.card} ${styles.sourceApprovalPanel}`} onSubmit={handleAttachApproval}>
+          <h2>1. Attach separate distribution approval order</h2>
+          <div className={styles.formGroup}>
+            <label htmlFor="approval-file" className={styles.label}>
+              Approval order document (PDF, JPEG, or PNG)
+            </label>
+            <input
+              id="approval-file"
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+              onChange={(e) => setApprovalFile(e.target.files?.[0] ?? null)}
+            />
+          </div>
+          <div className={styles.formGroup}>
+            <label htmlFor="approval-issuer" className={styles.label}>
+              Approval issuer
+            </label>
+            <input
+              id="approval-issuer"
+              className={styles.input}
+              value={approvalIssuer}
+              onChange={(e) => setApprovalIssuer(e.target.value)}
+              required
+            />
+          </div>
+          <div className={styles.formGroup}>
+            <label htmlFor="approval-ref" className={styles.label}>
+              Approval reference
+            </label>
+            <input
+              id="approval-ref"
+              className={styles.input}
+              value={approvalRef}
+              onChange={(e) => setApprovalRef(e.target.value)}
+              required
+            />
+          </div>
+          <button
+            type="submit"
+            className={styles.buttonSecondary}
+            disabled={!session || !approvalFile || submitting}
+          >
+            Attach approval order
+          </button>
+        </form>
+
+        <form onSubmit={handleCreateDraft}>
+          <h2>2. Campaign allocation & pickup schedule</h2>
+          <div className={styles.formGroup}>
+            <label htmlFor="draft-notice" className={styles.label}>
+              Verified closure notice
+            </label>
+            <select
+              id="draft-notice"
+              className={styles.input}
+              value={selectedNoticeId}
+              onChange={(e) => setSelectedNoticeId(e.target.value)}
+              required
+            >
+              <option value="">Select confirmed notice</option>
+              {notices.map((n) => (
+                <option key={n.noticeId} value={n.noticeId}>
+                  {n.orderReference} ({n.confirmedDates.join(', ')})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className={styles.formGroup}>
+            <label htmlFor="draft-approval" className={styles.label}>
+              Separate distribution approval
+            </label>
+            <select
+              id="draft-approval"
+              className={styles.input}
+              value={selectedApprovalId}
+              onChange={(e) => setSelectedApprovalId(e.target.value)}
+              required
+            >
+              <option value="">Select approval order</option>
+              {approvals.map((a) => (
+                <option key={a.approvalId} value={a.approvalId}>
+                  {a.orderReference} ({a.status})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className={styles.formGroup}>
+            <label htmlFor="draft-dates" className={styles.label}>
+              Explicit covered working dates (ISO YYYY-MM-DD, comma-separated)
+            </label>
+            <input
+              id="draft-dates"
+              className={styles.input}
+              value={datesCsv}
+              onChange={(e) => setDatesCsv(e.target.value)}
+              required
+            />
+          </div>
+
+          <fieldset className={styles.formGroup}>
+            <legend className={styles.label}>Student bands</legend>
+            <div className={styles.checkboxRow}>
+              {(['BAL_VATIKA', 'PRIMARY', 'UPPER_PRIMARY'] as const).map((band) => (
+                <label key={band} className={styles.checkboxLabel}>
+                  <input
+                    type="checkbox"
+                    checked={bands.includes(band)}
+                    onChange={() => toggleBand(band)}
+                  />
+                  {band}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <div className={styles.formGroup}>
+            <label htmlFor="draft-site" className={styles.label}>
+              Pickup site
+            </label>
+            <select
+              id="draft-site"
+              className={styles.input}
+              value={pickupSiteId}
+              onChange={(e) => setPickupSiteId(e.target.value)}
+              required
+            >
+              {(school?.pickupSites ?? []).map((site) => (
+                <option key={site.siteId} value={site.siteId}>
+                  {site.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className={styles.splitGrid}>
+            <div className={styles.formGroup}>
+              <label htmlFor="draft-start" className={styles.label}>
+                Pickup starts (UTC ISO)
+              </label>
+              <input
+                id="draft-start"
+                className={styles.input}
+                value={startsAt}
+                onChange={(e) => setStartsAt(e.target.value)}
+                required
+              />
+            </div>
+            <div className={styles.formGroup}>
+              <label htmlFor="draft-end" className={styles.label}>
+                Pickup ends (UTC ISO)
+              </label>
+              <input
+                id="draft-end"
+                className={styles.input}
+                value={endsAt}
+                onChange={(e) => setEndsAt(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            className={styles.buttonPrimary}
+            disabled={!session || !selectedNoticeId || !selectedApprovalId || submitting}
+          >
+            Create campaign draft
+          </button>
+        </form>
+      </div>
+    </section>
+  );
 }
 
 export function StaffCampaignDetailPage() {
@@ -117,6 +496,29 @@ export function StaffCampaignDetailPage() {
       cancelled = true;
     };
   }, [session, id]);
+
+  if (id === 'new') {
+    return <NewCampaignDraftSection />;
+  }
+
+  const handleVerifyApproval = async () => {
+    if (!session || !detail?.approval) return;
+    try {
+      setError(null);
+      const res = await apiFetch<{ approval: ApprovalOrder }>(
+        `/v1/approvals/${encodeURIComponent(detail.approval.approvalId)}`,
+        {
+          method: 'PATCH',
+          token: session.token,
+          body: { status: 'VERIFIED' },
+        },
+      );
+      setDetail({ ...detail, approval: res.approval });
+      setStatusMessage(`Approval order ${res.approval.orderReference} verified.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to verify approval order');
+    }
+  };
 
   const handleAction = async (
     action: 'submit' | 'return' | 'approve' | 'publish' | 'cancel' | 'close',
@@ -207,7 +609,7 @@ export function StaffCampaignDetailPage() {
         )}
         {!detail ? (
           <p className={styles.muted}>
-            {id === 'demo-campaign' || id === 'new'
+            {id === 'demo-campaign'
               ? 'Drafting, two-source distinct-identity review, atomic pass publication, demo delivery previews, and reconciliation reports load here when viewing a saved campaign.'
               : 'Loading campaign record…'}
           </p>
@@ -233,6 +635,15 @@ export function StaffCampaignDetailPage() {
                 <p className={styles.muted}>
                   {detail.approval?.issuer} · Status: {detail.approval?.status}
                 </p>
+                {session?.role === 'APPROVER' && detail.approval?.status === 'PENDING' && (
+                  <button
+                    type="button"
+                    className={styles.buttonSecondary}
+                    onClick={handleVerifyApproval}
+                  >
+                    Verify approval order
+                  </button>
+                )}
               </div>
             </div>
 

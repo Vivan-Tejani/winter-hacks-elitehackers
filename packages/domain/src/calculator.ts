@@ -33,6 +33,7 @@ export interface CalculateAllocationInput {
   policy: PolicyVersion;
   selectedDates: readonly string[];
   selectedBands: readonly StudentBand[];
+  allowPendingApproval?: boolean;
 }
 
 export interface CalculateAllocationOutput {
@@ -67,7 +68,14 @@ export function calculateCampaignAllocation(
     throw new DomainError('FORBIDDEN', 'Approval order does not match the school/district scope.');
   }
 
-  if (approval.status !== 'VERIFIED') {
+  if (approval.status === 'REJECTED') {
+    throw new DomainError(
+      'INSUFFICIENT_AUTHORITY',
+      'A rejected distribution approval order cannot be used.',
+    );
+  }
+
+  if (approval.status !== 'VERIFIED' && !input.allowPendingApproval) {
     throw new DomainError(
       'INSUFFICIENT_AUTHORITY',
       'A verified distribution approval order is required.',

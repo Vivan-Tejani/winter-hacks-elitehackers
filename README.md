@@ -33,10 +33,17 @@ npm test
 npm run build
 ```
 
-Run the web development server locally:
+Run the local API and web development server locally (two terminals):
 
 ```bash
+npm --workspace=@poshanpass/api run dev
 npm run dev
+```
+
+Seed synthetic fixtures into a deployed DynamoDB table (Phase 3+ after `sam deploy`):
+
+```bash
+TABLE_NAME=poshanpass-dev npm --workspace=@poshanpass/api run seed:dynamo
 ```
 
 Available Phase 1 route shells:

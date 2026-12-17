@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "tsx src/devServer.ts",
+    "seed:dynamo": "tsx src/scripts/seedDynamo.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit"
   },

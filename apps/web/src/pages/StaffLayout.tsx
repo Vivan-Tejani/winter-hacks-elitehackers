@@ -1,11 +1,14 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { Link, Outlet } from 'react-router-dom';
 import {
+  buildCognitoLogoutUrl,
+  completeCognitoCallbackIfPresent,
   DEMO_STAFF_ACCOUNTS,
   getAuthMode,
   loadStaffSession,
   signInDemoStaff,
   signOutStaff,
+  startCognitoLogin,
   type DemoAccountOption,
   type StaffSession,
 } from '../auth/staffAuth.js';
@@ -29,15 +32,39 @@ export function useStaffAuth(): StaffAuthContextValue {
 
 export function StaffLayout() {
   const [session, setSession] = useState<StaffSession | null>(() => loadStaffSession());
+  const [authError, setAuthError] = useState<string | null>(null);
   const authMode = getAuthMode();
 
+  useEffect(() => {
+    if (authMode !== 'cognito') return;
+    let cancelled = false;
+    completeCognitoCallbackIfPresent()
+      .then((newSession) => {
+        if (!cancelled && newSession) {
+          setSession(newSession);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setAuthError(err instanceof Error ? err.message : 'Cognito sign-in failed');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authMode]);
+
   const handleSignInDemo = (account: DemoAccountOption) => {
+    setAuthError(null);
     setSession(signInDemoStaff(account));
   };
 
   const handleSignOut = () => {
     signOutStaff();
     setSession(null);
+    if (authMode === 'cognito') {
+      window.location.assign(buildCognitoLogoutUrl());
+    }
   };
 
   return (
@@ -81,6 +108,11 @@ export function StaffLayout() {
           </div>
         </header>
         <main className={styles.main}>
+          {authError && (
+            <div className={styles.errorBox} role="alert">
+              {authError}
+            </div>
+          )}
           {!session && authMode === 'local-demo' ? (
             <section className={styles.card} aria-labelledby="staff-signin-heading">
               <span className={styles.badge}>Local Demo Auth</span>
@@ -109,6 +141,17 @@ export function StaffLayout() {
               <p className={styles.muted}>
                 Staff access requires signing in via Amazon Cognito Managed Login.
               </p>
+              <button
+                type="button"
+                className={styles.buttonPrimary}
+                onClick={() => {
+                  startCognitoLogin().catch((err) =>
+                    setAuthError(err instanceof Error ? err.message : 'Unable to start login'),
+                  );
+                }}
+              >
+                Sign in with Cognito
+              </button>
             </section>
           ) : null}
           <Outlet />
