@@ -27,12 +27,14 @@ import type {
 import { authenticateStaffRequest } from '../auth/jwt.js';
 import {
   derivePickupCode,
+  computeCodeDigest,
   generateCampaignPassEntries,
   signFamilyToken,
   verifyFamilyToken,
 } from '../crypto/tokens.js';
 import { composeFamilyMessages, formatGroupedCode, TEMPLATE_VERSION } from '../family/templates.js';
 import { MAX_UPLOAD_BYTES, validateUploadedDocument } from '../files/validator.js';
+import { buildConsistentCampaignReport, formatReportCsv } from '../reports/reconcile.js';
 import type { PoshanPassRepository, StoredFileRecord, StoredNoticeRecord } from '../repos/types.js';
 
 export function jsonResponse(
@@ -149,6 +151,22 @@ const CampaignActionSchema = z.object({
   expectedVersion: z.number().int().positive(),
   reason: z.string().optional(),
 });
+
+const PickupCodeRequestSchema = z.object({
+  code: z.string().min(1),
+});
+
+function normalizeAndValidatePickupCode(rawCode: string): string {
+  const cleaned = rawCode.replace(/[\s-]+/g, '');
+  if (!/^\d{10}$/.test(cleaned)) {
+    throw new DomainError('VALIDATION_ERROR', 'Pickup code must be exactly 10 digits.', [
+      { field: 'code', message: 'Enter a valid 10-digit pickup code.' },
+    ]);
+  }
+  return cleaned;
+}
+
+const OPERATOR_RATE_LIMIT_PER_MINUTE = 30;
 
 /**
  * Creates the staff HTTP API handler (also serves /v1/health).
@@ -836,6 +854,179 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
 
         const nextCursor = offset + slice.length < passes.length ? String(offset + slice.length) : null;
         return jsonResponse(200, { items: previews, nextCursor, total: passes.length });
+      }
+
+      // -----------------------------------------------------------------------
+      // Pickup station: POST /v1/campaigns/{id}/pickup/lookup & /redeem
+      // -----------------------------------------------------------------------
+      const pickupMatch = /^\/v1\/campaigns\/([^/]+)\/pickup\/(lookup|redeem)$/.exec(path);
+      if (pickupMatch && method === 'POST') {
+        const campaignId = safeDecodePathParam(pickupMatch[1]!);
+        const mode = pickupMatch[2]!;
+        const auth = await authenticateStaffRequest(event, deps.repo, authOpts);
+        const campaign = await deps.repo.getCampaign(campaignId);
+
+        if (!campaign || campaign.schoolId !== auth.staff.schoolId) {
+          throw new DomainError('NOT_FOUND', 'Campaign not found.');
+        }
+
+        assertStaffAuthorized(auth.staff, mode === 'lookup' ? 'pickup:lookup' : 'pickup:redeem', {
+          districtId: campaign.districtId,
+          schoolId: campaign.schoolId,
+          pickupSiteId: campaign.pickupSite.siteId,
+        });
+
+        if (!deps.tokenSecret) {
+          throw new DomainError('VALIDATION_ERROR', 'Token signing secret adapter is not configured.');
+        }
+
+        const tsIso = nowIso();
+        const utcMinute = tsIso.slice(0, 16); // YYYY-MM-DDTHH:MM
+        await deps.repo.incrementOperatorRateLimit(
+          auth.cognitoSub,
+          utcMinute,
+          OPERATOR_RATE_LIMIT_PER_MINUTE,
+        );
+
+        const body = parseJsonBody(event, PickupCodeRequestSchema);
+        const code = normalizeAndValidatePickupCode(body.code);
+        const secret = await deps.tokenSecret.getSigningSecret();
+        const codeDigest = computeCodeDigest({
+          secret,
+          campaignId: campaign.campaignId,
+          code,
+        });
+
+        const nowMs = Date.parse(tsIso);
+        const startsAtMs = Date.parse(campaign.pickupWindow.startsAt);
+        const endsAtMs = Date.parse(campaign.pickupWindow.endsAt);
+        const withinWindow = nowMs >= startsAtMs && nowMs < endsAtMs;
+
+        if (mode === 'lookup') {
+          const pass = await deps.repo.getPassByDigest(campaign.campaignId, codeDigest);
+          if (!pass) {
+            throw new DomainError('NOT_FOUND', 'Pickup code not found in this campaign.');
+          }
+
+          const status = computeFamilyPassStatus(
+            pass.state,
+            campaign.state,
+            campaign.pickupWindow,
+            nowMs,
+          );
+          const canRedeem =
+            campaign.state === 'PUBLISHED' && pass.state === 'ISSUED' && withinWindow;
+
+          return jsonResponse(200, {
+            status,
+            studentRef: pass.studentRef,
+            grade: pass.grade,
+            band: pass.band,
+            grainGrams: pass.grainGrams,
+            materialCostPaise: pass.materialCostPaise,
+            canRedeem,
+            ...(pass.receipt ? { receipt: pass.receipt } : {}),
+          });
+        }
+
+        // mode === 'redeem'
+        const idempotencyKey =
+          event.headers['idempotency-key'] ?? event.headers['Idempotency-Key'];
+        if (
+          typeof idempotencyKey !== 'string' ||
+          idempotencyKey.trim().length < 8 ||
+          idempotencyKey.trim().length > 128
+        ) {
+          throw new DomainError('VALIDATION_ERROR', 'A valid Idempotency-Key header is required.', [
+            { field: 'Idempotency-Key', message: 'Provide a unique Idempotency-Key header.' },
+          ]);
+        }
+
+        if (campaign.state !== 'PUBLISHED') {
+          throw new DomainError('PICKUP_WINDOW_CLOSED', 'Campaign is not published for pickup.');
+        }
+        if (!withinWindow) {
+          throw new DomainError(
+            'PICKUP_WINDOW_CLOSED',
+            nowMs < startsAtMs
+              ? 'Pickup window has not opened yet.'
+              : 'Pickup window has already closed.',
+          );
+        }
+
+        const pass = await deps.repo.getPassByDigest(campaign.campaignId, codeDigest);
+        if (!pass) {
+          throw new DomainError('NOT_FOUND', 'Pickup code not found in this campaign.');
+        }
+
+        const receipt = {
+          receiptId: `rcpt-${randomUUID().slice(0, 8).toUpperCase()}`,
+          collectedAt: tsIso,
+          collectedBySub: auth.cognitoSub,
+          grainGrams: pass.grainGrams,
+        };
+
+        const result = await deps.repo.redeemPassTransaction({
+          campaignId: campaign.campaignId,
+          codeDigest,
+          operatorSub: auth.cognitoSub,
+          idempotencyKey: idempotencyKey.trim(),
+          receipt,
+          audit: {
+            auditId: `aud-${randomUUID()}`,
+            campaignId: campaign.campaignId,
+            action: 'pickup:redeem',
+            actorSub: auth.cognitoSub,
+            version: campaign.version,
+            timestamp: tsIso,
+          },
+          nowUtc: tsIso,
+        });
+
+        return jsonResponse(200, {
+          receipt: result.receipt,
+          idempotentReplay: result.idempotentReplay,
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // Reconciliation report: GET /v1/campaigns/{id}/report?format=json|csv
+      // -----------------------------------------------------------------------
+      const reportMatch = /^\/v1\/campaigns\/([^/]+)\/report$/.exec(path);
+      if (reportMatch && method === 'GET') {
+        const campaignId = safeDecodePathParam(reportMatch[1]!);
+        const auth = await authenticateStaffRequest(event, deps.repo, authOpts);
+        assertStaffAuthorized(auth.staff, 'report:view', {
+          districtId: auth.staff.districtId,
+          schoolId: auth.staff.schoolId,
+        });
+
+        const format = event.queryStringParameters?.['format'] ?? 'json';
+        if (format !== 'json' && format !== 'csv') {
+          throw new DomainError('VALIDATION_ERROR', 'Report format must be "json" or "csv".');
+        }
+
+        const report = await buildConsistentCampaignReport({
+          repo: deps.repo,
+          campaignId,
+          schoolId: auth.staff.schoolId,
+          nowMs: Date.parse(nowIso()),
+        });
+
+        if (format === 'csv') {
+          const safeId = campaignId.replace(/[^A-Za-z0-9_-]/g, '_');
+          return {
+            statusCode: 200,
+            headers: {
+              'content-type': 'text/csv; charset=utf-8',
+              'content-disposition': `attachment; filename="poshanpass-report-${safeId}.csv"`,
+              'cache-control': 'no-store',
+            },
+            body: formatReportCsv(report),
+          };
+        }
+
+        return jsonResponse(200, report);
       }
 
       const rosterMatch = /^\/v1\/schools\/([^/]+)\/roster$/.exec(path);

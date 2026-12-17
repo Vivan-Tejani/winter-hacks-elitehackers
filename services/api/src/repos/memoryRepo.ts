@@ -2,6 +2,7 @@ import {
   DomainError,
   type ApprovalOrder,
   type Campaign,
+  type PassReceipt,
   type PassRecord,
   type PolicyVersion,
   type RosterEntry,
@@ -12,7 +13,9 @@ import type { NoticeOcrSuggestions, OcrAttemptRecord } from '@poshanpass/ocr';
 import type {
   AuditRecord,
   CampaignPage,
+  PickupRequestRecord,
   PoshanPassRepository,
+  RedeemPassResult,
   StoredFileRecord,
   StoredNoticeRecord,
 } from './types.js';
@@ -37,6 +40,8 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
   private readonly campaignsById = new Map<string, StoredCampaign>();
   private readonly reservedDates = new Map<string, string>(); // `${schoolId}#${date}` -> campaignId
   private readonly passesByCampaign = new Map<string, Map<string, PassRecord>>();
+  private readonly pickupRequests = new Map<string, PickupRequestRecord>();
+  private readonly rateLimits = new Map<string, number>();
   private readonly auditsByCampaign = new Map<string, AuditRecord[]>();
 
   async getStaffAssignment(cognitoSub: string): Promise<StaffAssignment | null> {
@@ -344,6 +349,94 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
 
   async getPassByDigest(campaignId: string, codeDigest: string): Promise<PassRecord | null> {
     return this.passesByCampaign.get(campaignId)?.get(codeDigest) ?? null;
+  }
+
+  async incrementOperatorRateLimit(
+    cognitoSub: string,
+    utcMinute: string,
+    maxPerMinute: number,
+  ): Promise<void> {
+    const key = `${cognitoSub}#${utcMinute}`;
+    const current = this.rateLimits.get(key) ?? 0;
+    if (current >= maxPerMinute) {
+      throw new DomainError(
+        'RATE_LIMITED',
+        'Too many pickup lookup or confirmation attempts. Wait a minute and retry.',
+      );
+    }
+    this.rateLimits.set(key, current + 1);
+  }
+
+  async redeemPassTransaction(params: {
+    campaignId: string;
+    codeDigest: string;
+    operatorSub: string;
+    idempotencyKey: string;
+    receipt: PassReceipt;
+    audit: AuditRecord;
+    nowUtc: string;
+  }): Promise<RedeemPassResult> {
+    const fingerprint = `${params.operatorSub}|${params.codeDigest}`;
+    const reqKey = `${params.campaignId}#${params.idempotencyKey}`;
+    const existingReq = this.pickupRequests.get(reqKey);
+
+    if (existingReq) {
+      if (existingReq.fingerprint === fingerprint) {
+        return { receipt: existingReq.receipt, idempotentReplay: true };
+      }
+      throw new DomainError(
+        'STALE_VERSION',
+        'Idempotency key was already used for a different pickup request.',
+      );
+    }
+
+    const storedCampaign = this.campaignsById.get(params.campaignId);
+    if (!storedCampaign) {
+      throw new DomainError('NOT_FOUND', 'Campaign not found.');
+    }
+    if (storedCampaign.campaign.state !== 'PUBLISHED') {
+      throw new DomainError('PICKUP_WINDOW_CLOSED', 'Campaign is no longer open for pickup.');
+    }
+
+    const passMap = this.passesByCampaign.get(params.campaignId);
+    const pass = passMap?.get(params.codeDigest);
+    if (!pass) {
+      throw new DomainError('NOT_FOUND', 'Pickup code not found in this campaign.');
+    }
+    if (pass.state === 'COLLECTED') {
+      throw new DomainError('ALREADY_COLLECTED', 'This pickup pass has already been collected.');
+    }
+    if (pass.state !== 'ISSUED') {
+      throw new DomainError('PICKUP_WINDOW_CLOSED', 'Pass is not redeemable in its current state.');
+    }
+
+    const updatedPass: PassRecord = {
+      ...pass,
+      state: 'COLLECTED',
+      receipt: params.receipt,
+    };
+    const updatedCampaign: Campaign = {
+      ...storedCampaign.campaign,
+      collectedCount: storedCampaign.campaign.collectedCount + 1,
+      collectedGrainGrams: storedCampaign.campaign.collectedGrainGrams + pass.grainGrams,
+    };
+
+    passMap!.set(params.codeDigest, updatedPass);
+    this.campaignsById.set(params.campaignId, {
+      ...storedCampaign,
+      campaign: updatedCampaign,
+    });
+    this.pickupRequests.set(reqKey, {
+      idempotencyKey: params.idempotencyKey,
+      fingerprint,
+      receipt: params.receipt,
+      createdAt: params.nowUtc,
+    });
+    const list = this.auditsByCampaign.get(params.campaignId) ?? [];
+    list.push(params.audit);
+    this.auditsByCampaign.set(params.campaignId, list);
+
+    return { receipt: params.receipt, idempotentReplay: false };
   }
 
   async listAuditEvents(campaignId: string): Promise<AuditRecord[]> {

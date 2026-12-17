@@ -2,6 +2,7 @@ import type {
   ApprovalOrder,
   Campaign,
   NoticeRecord,
+  PassReceipt,
   PassRecord,
   PolicyVersion,
   RosterEntry,
@@ -41,6 +42,18 @@ export interface AuditRecord {
   version: number;
   timestamp: string;
   reason?: string;
+}
+
+export interface PickupRequestRecord {
+  idempotencyKey: string;
+  fingerprint: string;
+  receipt: PassReceipt;
+  createdAt: string;
+}
+
+export interface RedeemPassResult {
+  receipt: PassReceipt;
+  idempotentReplay: boolean;
 }
 
 export interface CampaignPage {
@@ -111,5 +124,15 @@ export interface PoshanPassRepository {
   }): Promise<{ campaign: Campaign; idempotentReplay: boolean }>;
   listCampaignPasses(campaignId: string): Promise<PassRecord[]>;
   getPassByDigest(campaignId: string, codeDigest: string): Promise<PassRecord | null>;
+  incrementOperatorRateLimit(cognitoSub: string, utcMinute: string, maxPerMinute: number): Promise<void>;
+  redeemPassTransaction(params: {
+    campaignId: string;
+    codeDigest: string;
+    operatorSub: string;
+    idempotencyKey: string;
+    receipt: PassReceipt;
+    audit: AuditRecord;
+    nowUtc: string;
+  }): Promise<RedeemPassResult>;
   listAuditEvents(campaignId: string): Promise<AuditRecord[]>;
 }

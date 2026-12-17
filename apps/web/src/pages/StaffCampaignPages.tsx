@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { ApprovalOrder, Campaign, NoticeRecord } from '@poshanpass/domain';
-import { apiFetch } from '../api/client.js';
+import { ApiClientError, apiFetch, getApiOrigin } from '../api/client.js';
 import { useStaffAuth } from './StaffLayout.js';
 import styles from './StaffShell.module.css';
 
@@ -26,14 +26,43 @@ interface DeliveryPreviewItem {
   hindiMessage: string;
 }
 
+interface ReportSummary {
+  campaignId: string;
+  state: string;
+  totals: {
+    issuedCount: number;
+    collectedCount: number;
+    uncollectedCount: number;
+    plannedGrainGrams: number;
+    collectedGrainGrams: number;
+    uncollectedGrainGrams: number;
+    plannedMaterialCostPaise: number | null;
+  };
+  uncollectedReasons: {
+    OPEN: number;
+    UPCOMING: number;
+    ENDED: number;
+    CANCELLED: number;
+  };
+}
+
 export function StaffCampaignDetailPage() {
   const { id = 'demo-campaign' } = useParams();
   const { session } = useStaffAuth();
   const [detail, setDetail] = useState<CampaignDetailResponse | null>(null);
   const [previews, setPreviews] = useState<DeliveryPreviewItem[]>([]);
+  const [report, setReport] = useState<ReportSummary | null>(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  const loadReport = async (campaignId: string, token: string) => {
+    const rep = await apiFetch<ReportSummary>(
+      `/v1/campaigns/${encodeURIComponent(campaignId)}/report?format=json`,
+      { token },
+    );
+    setReport(rep);
+  };
 
   useEffect(() => {
     if (!session || id === 'demo-campaign' || id === 'new') {
@@ -60,6 +89,23 @@ export function StaffCampaignDetailPage() {
           }
         } else if (!cancelled) {
           setPreviews([]);
+        }
+
+        if (
+          (session.role === 'COORDINATOR' || session.role === 'APPROVER') &&
+          (res.campaign.state === 'PUBLISHED' ||
+            res.campaign.state === 'CLOSED' ||
+            res.campaign.state === 'CANCELLED')
+        ) {
+          const rep = await apiFetch<ReportSummary>(
+            `/v1/campaigns/${encodeURIComponent(id)}/report?format=json`,
+            { token: session.token },
+          );
+          if (!cancelled) {
+            setReport(rep);
+          }
+        } else if (!cancelled) {
+          setReport(null);
         }
       } catch (err) {
         if (!cancelled) {
@@ -100,9 +146,43 @@ export function StaffCampaignDetailPage() {
           { token: session.token },
         );
         setPreviews(passesRes.items);
+      } else {
+        setPreviews([]);
+      }
+
+      if (
+        (session.role === 'COORDINATOR' || session.role === 'APPROVER') &&
+        (res.campaign.state === 'PUBLISHED' ||
+          res.campaign.state === 'CLOSED' ||
+          res.campaign.state === 'CANCELLED')
+      ) {
+        await loadReport(res.campaign.campaignId, session.token);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : `Failed to ${action}`);
+    }
+  };
+
+  const handleDownloadCsv = async () => {
+    if (!session || !detail) return;
+    try {
+      setError(null);
+      const res = await fetch(
+        `${getApiOrigin()}/v1/campaigns/${encodeURIComponent(detail.campaign.campaignId)}/report?format=csv`,
+        { headers: { Authorization: `Bearer ${session.token}` } },
+      );
+      if (!res.ok) {
+        throw new Error(`CSV download failed (${res.status})`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `poshanpass-report-${detail.campaign.campaignId}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to download CSV');
     }
   };
 
@@ -112,7 +192,7 @@ export function StaffCampaignDetailPage() {
         <span className={styles.badge}>
           {detail
             ? `${detail.campaign.state} · v${detail.campaign.version}`
-            : 'Phase 5 Campaign & Preview Shell'}
+            : 'Phase 6 Campaign & Reconciliation Shell'}
         </span>
         <h1 id="campaign-detail-heading">Campaign: {id}</h1>
         {error && (
@@ -128,7 +208,7 @@ export function StaffCampaignDetailPage() {
         {!detail ? (
           <p className={styles.muted}>
             {id === 'demo-campaign' || id === 'new'
-              ? 'Drafting, two-source distinct-identity review, atomic pass publication, and demo delivery previews load here when viewing a saved campaign.'
+              ? 'Drafting, two-source distinct-identity review, atomic pass publication, demo delivery previews, and reconciliation reports load here when viewing a saved campaign.'
               : 'Loading campaign record…'}
           </p>
         ) : (
@@ -176,45 +256,96 @@ export function StaffCampaignDetailPage() {
               </button>
             )}
 
-            {session?.role === 'APPROVER' && detail.campaign.state === 'IN_REVIEW' && (
-              <div className={styles.card}>
-                <div className={styles.formGroup}>
-                  <label htmlFor="review-reason" className={styles.label}>
-                    Reason (required if returning)
-                  </label>
-                  <input
-                    id="review-reason"
-                    className={styles.input}
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                  />
+            {session?.role === 'APPROVER' &&
+              (detail.campaign.state === 'IN_REVIEW' ||
+                detail.campaign.state === 'APPROVED' ||
+                detail.campaign.state === 'PUBLISHED') && (
+                <div className={styles.card}>
+                  <div className={styles.formGroup}>
+                    <label htmlFor="review-reason" className={styles.label}>
+                      Reason (required for return or cancellation)
+                    </label>
+                    <input
+                      id="review-reason"
+                      className={styles.input}
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                    />
+                  </div>
+                  <div className={styles.nav}>
+                    {detail.campaign.state === 'IN_REVIEW' && (
+                      <>
+                        <button
+                          type="button"
+                          className={styles.buttonPrimary}
+                          onClick={() => handleAction('approve')}
+                        >
+                          Approve & reserve dates
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.buttonSecondary}
+                          onClick={() => handleAction('return')}
+                        >
+                          Return draft
+                        </button>
+                      </>
+                    )}
+                    {detail.campaign.state === 'PUBLISHED' && (
+                      <button
+                        type="button"
+                        className={styles.buttonPrimary}
+                        onClick={() => handleAction('close')}
+                      >
+                        Close campaign
+                      </button>
+                    )}
+                    {(detail.campaign.state === 'APPROVED' ||
+                      detail.campaign.state === 'PUBLISHED') && (
+                      <button
+                        type="button"
+                        className={styles.buttonSecondary}
+                        onClick={() => handleAction('cancel')}
+                      >
+                        Cancel campaign
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className={styles.nav}>
-                  <button
-                    type="button"
-                    className={styles.buttonPrimary}
-                    onClick={() => handleAction('approve')}
-                  >
-                    Approve & reserve dates
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.buttonSecondary}
-                    onClick={() => handleAction('return')}
-                  >
-                    Return draft
-                  </button>
-                </div>
-              </div>
-            )}
+              )}
           </>
         )}
         <p>
           <Link to={`/staff/campaigns/${encodeURIComponent(id)}/pickup`}>
-            Open pickup station shell
+            Open pickup station
           </Link>
         </p>
       </div>
+
+      {report && (
+        <section className={styles.card} aria-labelledby="reconciliation-heading">
+          <span className={styles.badge}>Reconciliation</span>
+          <h2 id="reconciliation-heading">Foodgrain reconciliation summary</h2>
+          <p>
+            <strong>Issued:</strong> {report.totals.issuedCount} ·{' '}
+            <strong>Collected:</strong> {report.totals.collectedCount} ·{' '}
+            <strong>Uncollected:</strong> {report.totals.uncollectedCount}
+          </p>
+          <p>
+            <strong>Planned grain:</strong> {report.totals.plannedGrainGrams} g ·{' '}
+            <strong>Collected grain:</strong> {report.totals.collectedGrainGrams} g ·{' '}
+            <strong>Remaining:</strong> {report.totals.uncollectedGrainGrams} g
+          </p>
+          <p className={styles.muted}>
+            Uncollected reasons — Open: {report.uncollectedReasons.OPEN}, Upcoming:{' '}
+            {report.uncollectedReasons.UPCOMING}, Ended: {report.uncollectedReasons.ENDED},
+            Cancelled: {report.uncollectedReasons.CANCELLED}
+          </p>
+          <button type="button" className={styles.buttonPrimary} onClick={handleDownloadCsv}>
+            Download CSV report
+          </button>
+        </section>
+      )}
 
       {previews.length > 0 && (
         <section aria-labelledby="delivery-previews-heading">
@@ -242,17 +373,223 @@ export function StaffCampaignDetailPage() {
   );
 }
 
+interface LookupResult {
+  status: string;
+  studentRef: string;
+  grade: string;
+  band: string;
+  grainGrams: number;
+  materialCostPaise: number | null;
+  canRedeem: boolean;
+  receipt?: {
+    receiptId: string;
+    collectedAt: string;
+    grainGrams: number;
+  };
+}
+
+interface PendingRedeem {
+  campaignId: string;
+  code: string;
+  idempotencyKey: string;
+}
+
+const PENDING_REDEEM_KEY = 'poshanpass.pickup.pending';
+
+function loadPendingRedeem(campaignId: string): PendingRedeem | null {
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_REDEEM_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PendingRedeem>;
+    if (
+      parsed.campaignId === campaignId &&
+      typeof parsed.code === 'string' &&
+      typeof parsed.idempotencyKey === 'string'
+    ) {
+      return parsed as PendingRedeem;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function StaffPickupPage() {
   const { id = 'demo-campaign' } = useParams();
+  const { session } = useStaffAuth();
+  const [codeInput, setCodeInput] = useState('');
+  const [lookup, setLookup] = useState<LookupResult | null>(null);
+  const [receipt, setReceipt] = useState<LookupResult['receipt'] | null>(null);
+  const [pending, setPending] = useState<PendingRedeem | null>(() => loadPendingRedeem(id));
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleLookup = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!session) return;
+    setSubmitting(true);
+    setError(null);
+    setReceipt(null);
+    try {
+      const res = await apiFetch<LookupResult>(
+        `/v1/campaigns/${encodeURIComponent(id)}/pickup/lookup`,
+        {
+          method: 'POST',
+          token: session.token,
+          body: { code: codeInput },
+        },
+      );
+      setLookup(res);
+      if (res.receipt) {
+        setReceipt(res.receipt);
+      }
+    } catch (err) {
+      setLookup(null);
+      setError(err instanceof Error ? err.message : 'Code lookup failed');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const executeRedeem = async (op: PendingRedeem) => {
+    if (!session) return;
+    setSubmitting(true);
+    setError(null);
+    window.sessionStorage.setItem(PENDING_REDEEM_KEY, JSON.stringify(op));
+    setPending(op);
+
+    try {
+      const res = await apiFetch<{
+        receipt: NonNullable<LookupResult['receipt']>;
+        idempotentReplay: boolean;
+      }>(`/v1/campaigns/${encodeURIComponent(op.campaignId)}/pickup/redeem`, {
+        method: 'POST',
+        token: session.token,
+        headers: { 'Idempotency-Key': op.idempotencyKey },
+        body: { code: op.code },
+      });
+
+      window.sessionStorage.removeItem(PENDING_REDEEM_KEY);
+      setPending(null);
+      setReceipt(res.receipt);
+      if (lookup) {
+        setLookup({ ...lookup, status: 'COLLECTED', canRedeem: false, receipt: res.receipt });
+      }
+    } catch (err) {
+      if (err instanceof ApiClientError && err.statusCode >= 400 && err.statusCode < 500) {
+        window.sessionStorage.removeItem(PENDING_REDEEM_KEY);
+        setPending(null);
+        setError(err.message);
+      } else {
+        setError(
+          err instanceof Error
+            ? `${err.message} If connectivity dropped, retry the same pending confirmation.`
+            : 'Confirmation failed; retry pending confirmation.',
+        );
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirm = async () => {
+    const idempotencyKey = window.crypto.randomUUID();
+    await executeRedeem({
+      campaignId: id,
+      code: codeInput,
+      idempotencyKey,
+    });
+  };
 
   return (
     <section aria-labelledby="pickup-station-heading">
       <div className={styles.card}>
         <span className={styles.badge}>Operator Screen</span>
         <h1 id="pickup-station-heading">Pickup station — {id}</h1>
-        <p className={styles.muted}>
-          Single 10-digit code lookup and idempotent handover confirmation connect in Phase 6.
-        </p>
+        {session && session.role !== 'OPERATOR' && (
+          <p className={styles.errorBox} role="alert">
+            Only an operator assigned to this pickup site can look up and confirm handovers.
+          </p>
+        )}
+
+        <form onSubmit={handleLookup}>
+          <div className={styles.formGroup}>
+            <label htmlFor="pickup-code-input" className={styles.label}>
+              10-digit pickup code
+            </label>
+            <input
+              id="pickup-code-input"
+              className={styles.input}
+              inputMode="numeric"
+              placeholder="0123 456 789"
+              value={codeInput}
+              onChange={(e) => setCodeInput(e.target.value)}
+              required
+            />
+          </div>
+          <button
+            type="submit"
+            className={styles.buttonPrimary}
+            disabled={!session || submitting}
+          >
+            Check code
+          </button>
+        </form>
+
+        {error && (
+          <div className={styles.errorBox} role="alert">
+            {error}
+          </div>
+        )}
+
+        {pending && !receipt && (
+          <div className={styles.card} role="status">
+            <p className={styles.muted}>
+              Pending confirmation saved (key: <code>{pending.idempotencyKey}</code>).
+            </p>
+            <button
+              type="button"
+              className={styles.buttonSecondary}
+              disabled={submitting}
+              onClick={() => executeRedeem(pending)}
+            >
+              Retry pending confirmation
+            </button>
+          </div>
+        )}
+
+        {lookup && (
+          <div className={styles.card}>
+            <span className={styles.badge}>{lookup.status}</span>
+            <h2>
+              {lookup.studentRef} · {lookup.grainGrams} g
+            </h2>
+            <p className={styles.muted}>
+              Grade {lookup.grade} ({lookup.band})
+            </p>
+            {lookup.canRedeem && !receipt && (
+              <button
+                type="button"
+                className={styles.buttonPrimary}
+                disabled={submitting}
+                onClick={handleConfirm}
+              >
+                Confirm pickup ({lookup.grainGrams} g)
+              </button>
+            )}
+          </div>
+        )}
+
+        {receipt && (
+          <div className={styles.card} role="status">
+            <span className={styles.badge}>Handover Confirmed</span>
+            <h2>Receipt {receipt.receiptId}</h2>
+            <p>
+              <strong>Quantity:</strong> {receipt.grainGrams} g · <strong>Collected at:</strong>{' '}
+              {receipt.collectedAt}
+            </p>
+          </div>
+        )}
       </div>
     </section>
   );

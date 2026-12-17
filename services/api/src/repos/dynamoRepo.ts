@@ -5,6 +5,7 @@ import {
   PutCommand,
   QueryCommand,
   TransactWriteCommand,
+  UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 import {
   ApprovalOrderSchema,
@@ -17,6 +18,7 @@ import {
   StaffAssignmentSchema,
   type ApprovalOrder,
   type Campaign,
+  type PassReceipt,
   type PassRecord,
   type PolicyVersion,
   type RosterEntry,
@@ -28,7 +30,9 @@ import { Keys } from '../db/keys.js';
 import type {
   AuditRecord,
   CampaignPage,
+  PickupRequestRecord,
   PoshanPassRepository,
+  RedeemPassResult,
   StoredFileRecord,
   StoredNoticeRecord,
 } from './types.js';
@@ -639,6 +643,155 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
       }),
     );
     return res.Item ? PassRecordSchema.parse(res.Item['data']) : null;
+  }
+
+  async incrementOperatorRateLimit(
+    cognitoSub: string,
+    utcMinute: string,
+    maxPerMinute: number,
+  ): Promise<void> {
+    const ttlEpochSeconds = Math.floor(Date.now() / 1000) + 120;
+    try {
+      await this.doc.send(
+        new UpdateCommand({
+          TableName: this.tableName,
+          Key: Keys.operatorRateLimit(cognitoSub, utcMinute),
+          UpdateExpression:
+            'ADD attempts :one SET ttlEpochSeconds = if_not_exists(ttlEpochSeconds, :ttl)',
+          ConditionExpression: 'attribute_not_exists(attempts) OR attempts < :max',
+          ExpressionAttributeValues: {
+            ':one': 1,
+            ':max': maxPerMinute,
+            ':ttl': ttlEpochSeconds,
+          },
+        }),
+      );
+    } catch (err) {
+      if ((err as { name?: string })?.name === 'ConditionalCheckFailedException') {
+        throw new DomainError(
+          'RATE_LIMITED',
+          'Too many pickup lookup or confirmation attempts. Wait a minute and retry.',
+        );
+      }
+      throw err;
+    }
+  }
+
+  async redeemPassTransaction(params: {
+    campaignId: string;
+    codeDigest: string;
+    operatorSub: string;
+    idempotencyKey: string;
+    receipt: PassReceipt;
+    audit: AuditRecord;
+    nowUtc: string;
+  }): Promise<RedeemPassResult> {
+    const fingerprint = `${params.operatorSub}|${params.codeDigest}`;
+    const reqRecord: PickupRequestRecord = {
+      idempotencyKey: params.idempotencyKey,
+      fingerprint,
+      receipt: params.receipt,
+      createdAt: params.nowUtc,
+    };
+
+    try {
+      await this.doc.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Put: {
+                TableName: this.tableName,
+                Item: {
+                  ...Keys.pickupRequest(params.campaignId, params.idempotencyKey),
+                  entityType: 'PICKUP_REQUEST',
+                  data: reqRecord,
+                },
+                ConditionExpression: 'attribute_not_exists(PK)',
+              },
+            },
+            {
+              Update: {
+                TableName: this.tableName,
+                Key: Keys.pass(params.campaignId, params.codeDigest),
+                UpdateExpression: 'SET #data.#state = :collected, #data.receipt = :receipt',
+                ConditionExpression: 'attribute_exists(PK) AND #data.#state = :issued',
+                ExpressionAttributeNames: { '#data': 'data', '#state': 'state' },
+                ExpressionAttributeValues: {
+                  ':collected': 'COLLECTED',
+                  ':issued': 'ISSUED',
+                  ':receipt': params.receipt,
+                },
+              },
+            },
+            {
+              Update: {
+                TableName: this.tableName,
+                Key: Keys.campaignMeta(params.campaignId),
+                UpdateExpression:
+                  'SET #data.collectedCount = #data.collectedCount + :one, #data.collectedGrainGrams = #data.collectedGrainGrams + :grams',
+                ConditionExpression: 'attribute_exists(PK) AND #data.#state = :published',
+                ExpressionAttributeNames: { '#data': 'data', '#state': 'state' },
+                ExpressionAttributeValues: {
+                  ':one': 1,
+                  ':grams': params.receipt.grainGrams,
+                  ':published': 'PUBLISHED',
+                },
+              },
+            },
+            {
+              Put: {
+                TableName: this.tableName,
+                Item: {
+                  ...Keys.audit(params.campaignId, params.audit.timestamp, params.audit.auditId),
+                  entityType: 'AUDIT',
+                  data: params.audit,
+                },
+              },
+            },
+          ],
+        }),
+      );
+
+      return { receipt: params.receipt, idempotentReplay: false };
+    } catch (err) {
+      if ((err as { name?: string })?.name !== 'TransactionCanceledException') {
+        throw err;
+      }
+
+      const [reqRes, pass, campaign] = await Promise.all([
+        this.doc.send(
+          new GetCommand({
+            TableName: this.tableName,
+            Key: Keys.pickupRequest(params.campaignId, params.idempotencyKey),
+            ConsistentRead: true,
+          }),
+        ),
+        this.getPassByDigest(params.campaignId, params.codeDigest),
+        this.getCampaign(params.campaignId),
+      ]);
+
+      const storedReq = reqRes.Item ? (reqRes.Item['data'] as PickupRequestRecord) : null;
+      if (storedReq) {
+        if (storedReq.fingerprint === fingerprint) {
+          return { receipt: storedReq.receipt, idempotentReplay: true };
+        }
+        throw new DomainError(
+          'STALE_VERSION',
+          'Idempotency key was already used for a different pickup request.',
+        );
+      }
+
+      if (!pass) {
+        throw new DomainError('NOT_FOUND', 'Pickup code not found in this campaign.');
+      }
+      if (pass.state === 'COLLECTED') {
+        throw new DomainError('ALREADY_COLLECTED', 'This pickup pass has already been collected.');
+      }
+      if (!campaign || campaign.state !== 'PUBLISHED') {
+        throw new DomainError('PICKUP_WINDOW_CLOSED', 'Campaign is no longer open for pickup.');
+      }
+      throw new DomainError('STALE_VERSION', 'Concurrent update conflict; please retry.');
+    }
   }
 
   async listAuditEvents(campaignId: string): Promise<AuditRecord[]> {

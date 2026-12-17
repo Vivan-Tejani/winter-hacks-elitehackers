@@ -325,7 +325,7 @@ export function computeFamilyPassStatus(
   if (nowUtcMs < startsAtMs) {
     return 'UPCOMING';
   }
-  if (nowUtcMs <= endsAtMs) {
+  if (nowUtcMs < endsAtMs) {
     return 'OPEN';
   }
   return 'ENDED';

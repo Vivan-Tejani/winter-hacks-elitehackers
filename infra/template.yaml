@@ -573,6 +573,24 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /v1/campaigns/{id}/passes
             Method: GET
+        PickupLookupPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/campaigns/{id}/pickup/lookup
+            Method: POST
+        PickupRedeemPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/campaigns/{id}/pickup/redeem
+            Method: POST
+        CampaignReportGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/campaigns/{id}/report
+            Method: GET
     Metadata:
       BuildMethod: esbuild
       BuildProperties:

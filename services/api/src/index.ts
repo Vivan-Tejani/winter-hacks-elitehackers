@@ -3,6 +3,7 @@ export * from './crypto/tokens.js';
 export * from './db/keys.js';
 export * from './family/templates.js';
 export * from './files/validator.js';
+export * from './reports/reconcile.js';
 export * from './adapters/ports.js';
 export * from './adapters/memoryAdapters.js';
 export * from './repos/types.js';
