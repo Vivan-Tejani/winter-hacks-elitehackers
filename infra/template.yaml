@@ -483,6 +483,90 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /v1/schools/{id}/roster
             Method: GET
+        FilesCreate:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/files
+            Method: POST
+        FilesComplete:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/files/{id}/complete
+            Method: POST
+        FilesGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/files/{id}
+            Method: GET
+        NoticesCreate:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/notices
+            Method: POST
+        NoticesGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/notices/{id}
+            Method: GET
+        NoticesPatch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/notices/{id}
+            Method: PATCH
+        SchoolNoticesGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/schools/{id}/notices
+            Method: GET
+        ApprovalsCreate:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/approvals
+            Method: POST
+        ApprovalsPatch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/approvals/{id}
+            Method: PATCH
+        SchoolApprovalsGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/schools/{id}/approvals
+            Method: GET
+        CampaignsCreate:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/campaigns
+            Method: POST
+        CampaignsGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/campaigns/{id}
+            Method: GET
+        CampaignsPatch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/campaigns/{id}
+            Method: PATCH
+        CampaignActionsPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/campaigns/{id}/actions/{action}
+            Method: POST
     Metadata:
       BuildMethod: esbuild
       BuildProperties:

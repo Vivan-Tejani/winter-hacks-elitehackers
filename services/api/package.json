@@ -14,8 +14,10 @@
     "@aws-sdk/client-secrets-manager": "^3.750.0",
     "@aws-sdk/client-textract": "^3.750.0",
     "@aws-sdk/lib-dynamodb": "^3.750.0",
+    "@aws-sdk/s3-presigned-post": "^3.750.0",
     "@aws-sdk/s3-request-presigner": "^3.750.0",
     "@poshanpass/domain": "*",
+    "@poshanpass/ocr": "*",
     "zod": "^3.24.2"
   },
   "devDependencies": {

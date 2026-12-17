@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
+import { MemoryDocumentStorage, MemoryTextractStarter } from './adapters/memoryAdapters.js';
 import { MemoryPoshanPassRepository } from './repos/memoryRepo.js';
 import { createFamilyHttpHandler, createStaffHttpHandler } from './routes/router.js';
 import { seedFixturesIntoRepository } from './seed.js';
@@ -12,12 +13,12 @@ const ALLOWED_LOCAL_ORIGINS = new Set([
   'http://127.0.0.1:4173',
 ]);
 
-async function readBody(req: IncomingMessage): Promise<string> {
+async function readRawBody(req: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return Buffer.concat(chunks);
 }
 
 function toApiGatewayEvent(req: IncomingMessage, body: string): APIGatewayProxyEventV2 {
@@ -68,8 +69,15 @@ function toApiGatewayEvent(req: IncomingMessage, body: string): APIGatewayProxyE
 export async function createLocalDevServer() {
   const repo = new MemoryPoshanPassRepository();
   await seedFixturesIntoRepository(repo);
+  const storage = new MemoryDocumentStorage();
+  const textractStarter = new MemoryTextractStarter(repo, storage);
 
-  const staffHandler = createStaffHttpHandler({ repo, localAuthMode: true });
+  const staffHandler = createStaffHttpHandler({
+    repo,
+    storage,
+    textractStarter,
+    localAuthMode: true,
+  });
   const familyHandler = createFamilyHttpHandler();
 
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
@@ -77,18 +85,31 @@ export async function createLocalDevServer() {
     if (origin && ALLOWED_LOCAL_ORIGINS.has(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type, idempotency-key');
     }
 
-    if ((req.method ?? 'GET').toUpperCase() === 'OPTIONS') {
+    const method = (req.method ?? 'GET').toUpperCase();
+    if (method === 'OPTIONS') {
       res.statusCode = 204;
       res.end();
       return;
     }
 
-    const body = await readBody(req);
-    const event = toApiGatewayEvent(req, body);
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1:8787');
+    const rawBytes = await readRawBody(req);
+
+    // Local presigned upload target simulation (never exists in deployed Lambda)
+    if ((method === 'PUT' || method === 'POST') && url.pathname.startsWith('/v1/local-upload/')) {
+      const key = decodeURIComponent(url.pathname.slice('/v1/local-upload/'.length));
+      const versionId = storage.putObject(key, new Uint8Array(rawBytes));
+      res.statusCode = 204;
+      res.setHeader('x-local-version-id', versionId);
+      res.end();
+      return;
+    }
+
+    const event = toApiGatewayEvent(req, rawBytes.toString('utf8'));
     const result = event.rawPath.startsWith('/v1/family/')
       ? await familyHandler(event)
       : await staffHandler(event);
@@ -104,10 +125,9 @@ export async function createLocalDevServer() {
     res.end(result.body ?? '');
   });
 
-  return { server, repo };
+  return { server, repo, storage };
 }
 
-// Run directly via `node --import tsx` or compiled JS if executed as CLI
 const isMain = process.argv[1]?.endsWith('devServer.ts') || process.argv[1]?.endsWith('devServer.js');
 if (isMain) {
   const port = Number(process.env['PORT'] ?? 8787);

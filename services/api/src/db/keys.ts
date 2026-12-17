@@ -18,6 +18,14 @@ export const Keys = {
     PK: `SCHOOL#${schoolId}`,
     SK: `NOTICE#${noticeId}`,
   }),
+  ocrAttempt: (schoolId: string, noticeId: string, attemptId: string) => ({
+    PK: `SCHOOL#${schoolId}`,
+    SK: `OCR_ATTEMPT#${noticeId}#${attemptId}`,
+  }),
+  approvalOrder: (schoolId: string, approvalId: string) => ({
+    PK: `SCHOOL#${schoolId}`,
+    SK: `APPROVAL#${approvalId}`,
+  }),
   file: (schoolId: string, fileId: string) => ({
     PK: `SCHOOL#${schoolId}`,
     SK: `FILE#${fileId}`,

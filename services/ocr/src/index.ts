@@ -1,17 +1,25 @@
-import type { SQSEvent, SQSBatchResponse } from 'aws-lambda';
+import type { SQSBatchResponse, SQSEvent } from 'aws-lambda';
+import {
+  AwsTextractPageReader,
+  createOcrResultsHandler,
+  DynamoNoticeOcrStore,
+} from './worker.js';
 
-/**
- * Baseline SQS handler for asynchronous Amazon Textract completion notifications.
- * Full job-page retrieval and extraction rules are implemented in Phase 4.
- */
+export * from './extract.js';
+export * from './worker.js';
+
+let cachedHandler: ((event: SQSEvent) => Promise<SQSBatchResponse>) | null = null;
+
 export async function ocrResultsHandler(event: SQSEvent): Promise<SQSBatchResponse> {
-  const batchItemFailures: SQSBatchResponse['batchItemFailures'] = [];
-
-  for (const record of event.Records) {
-    if (!record.messageId) {
-      batchItemFailures.push({ itemIdentifier: record.messageId });
+  if (!cachedHandler) {
+    const tableName = process.env['TABLE_NAME'];
+    if (!tableName) {
+      throw new Error('TABLE_NAME environment variable is required');
     }
+    cachedHandler = createOcrResultsHandler({
+      store: new DynamoNoticeOcrStore(tableName),
+      textract: new AwsTextractPageReader(),
+    });
   }
-
-  return { batchItemFailures };
+  return cachedHandler(event);
 }

@@ -1,10 +1,46 @@
 import type {
+  ApprovalOrder,
   Campaign,
+  NoticeRecord,
   PolicyVersion,
   RosterEntry,
   School,
   StaffAssignment,
 } from '@poshanpass/domain';
+import type { NoticeOcrSuggestions, OcrAttemptRecord } from '@poshanpass/ocr';
+import type { AllowedContentType } from '../files/validator.js';
+
+export type FilePurpose = 'CLOSURE_NOTICE' | 'APPROVAL_ORDER';
+
+export interface StoredFileRecord {
+  fileId: string;
+  schoolId: string;
+  purpose: FilePurpose;
+  s3Key: string;
+  s3VersionId?: string;
+  contentType: AllowedContentType;
+  sizeBytes?: number;
+  pageCount?: number;
+  status: 'UPLOADING' | 'READY';
+  uploadedBySub: string;
+  createdAt: string;
+  completedAt?: string;
+}
+
+export interface StoredNoticeRecord extends NoticeRecord {
+  currentAttemptId?: string;
+  suggestions?: NoticeOcrSuggestions;
+}
+
+export interface AuditRecord {
+  auditId: string;
+  campaignId: string;
+  action: string;
+  actorSub: string;
+  version: number;
+  timestamp: string;
+  reason?: string;
+}
 
 export interface CampaignPage {
   items: Campaign[];
@@ -20,10 +56,51 @@ export interface PoshanPassRepository {
   upsertRosterEntry(schoolId: string, entry: RosterEntry): Promise<void>;
   getPolicy(jurisdiction: string, version: number): Promise<PolicyVersion | null>;
   upsertPolicy(policy: PolicyVersion): Promise<void>;
+
+  createFile(file: StoredFileRecord): Promise<void>;
+  getFile(schoolId: string, fileId: string): Promise<StoredFileRecord | null>;
+  completeFile(file: StoredFileRecord): Promise<void>;
+
+  saveNoticeAndAttempt(notice: StoredNoticeRecord, attempt?: OcrAttemptRecord): Promise<void>;
+  getNotice(schoolId: string, noticeId: string): Promise<StoredNoticeRecord | null>;
+  listNoticesBySchool(schoolId: string): Promise<StoredNoticeRecord[]>;
+  getOcrAttempt(
+    schoolId: string,
+    noticeId: string,
+    attemptId: string,
+  ): Promise<OcrAttemptRecord | null>;
+  applyOcrResult(params: {
+    schoolId: string;
+    noticeId: string;
+    attemptId: string;
+    jobId: string;
+    status: 'SUCCEEDED' | 'FAILED';
+    suggestions?: NoticeOcrSuggestions;
+    errorCode?: string;
+    nowUtc: string;
+  }): Promise<'APPLIED' | 'IGNORED_STALE_OR_CONFIRMED'>;
+
+  saveApprovalOrder(approval: ApprovalOrder): Promise<void>;
+  getApprovalOrder(schoolId: string, approvalId: string): Promise<ApprovalOrder | null>;
+  listApprovalsBySchool(schoolId: string): Promise<ApprovalOrder[]>;
+
   listCampaignsBySchool(
     schoolId: string,
     options?: { limit?: number; cursor?: string | null },
   ): Promise<CampaignPage>;
   getCampaign(campaignId: string): Promise<Campaign | null>;
   saveCampaign(campaign: Campaign, createdAtIso?: string): Promise<void>;
+  approveCampaignWithDateReservations(params: {
+    campaign: Campaign;
+    expectedVersion: number;
+    datesToReserve: readonly string[];
+    audit: AuditRecord;
+  }): Promise<void>;
+  transitionCampaignWithAudit(params: {
+    campaign: Campaign;
+    expectedVersion: number;
+    audit: AuditRecord;
+    datesToRelease?: readonly string[];
+  }): Promise<void>;
+  listAuditEvents(campaignId: string): Promise<AuditRecord[]>;
 }

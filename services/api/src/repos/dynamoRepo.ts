@@ -4,22 +4,32 @@ import {
   GetCommand,
   PutCommand,
   QueryCommand,
+  TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
 import {
+  ApprovalOrderSchema,
   CampaignSchema,
   DomainError,
   PolicyVersionSchema,
   RosterEntrySchema,
   SchoolSchema,
   StaffAssignmentSchema,
+  type ApprovalOrder,
   type Campaign,
   type PolicyVersion,
   type RosterEntry,
   type School,
   type StaffAssignment,
 } from '@poshanpass/domain';
+import type { NoticeOcrSuggestions, OcrAttemptRecord } from '@poshanpass/ocr';
 import { Keys } from '../db/keys.js';
-import type { CampaignPage, PoshanPassRepository } from './types.js';
+import type {
+  AuditRecord,
+  CampaignPage,
+  PoshanPassRepository,
+  StoredFileRecord,
+  StoredNoticeRecord,
+} from './types.js';
 
 function encodeCursor(key: Record<string, unknown>): string {
   return Buffer.from(JSON.stringify(key), 'utf8').toString('base64url');
@@ -60,9 +70,7 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
         ConsistentRead: true,
       }),
     );
-    if (!res.Item) {
-      return null;
-    }
+    if (!res.Item) return null;
     return StaffAssignmentSchema.parse(res.Item['data']);
   }
 
@@ -81,14 +89,9 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
 
   async getSchool(schoolId: string): Promise<School | null> {
     const res = await this.doc.send(
-      new GetCommand({
-        TableName: this.tableName,
-        Key: Keys.schoolProfile(schoolId),
-      }),
+      new GetCommand({ TableName: this.tableName, Key: Keys.schoolProfile(schoolId) }),
     );
-    if (!res.Item) {
-      return null;
-    }
+    if (!res.Item) return null;
     return SchoolSchema.parse(res.Item['data']);
   }
 
@@ -96,11 +99,7 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
     await this.doc.send(
       new PutCommand({
         TableName: this.tableName,
-        Item: {
-          ...Keys.schoolProfile(school.schoolId),
-          entityType: 'SCHOOL',
-          data: school,
-        },
+        Item: { ...Keys.schoolProfile(school.schoolId), entityType: 'SCHOOL', data: school },
       }),
     );
   }
@@ -114,10 +113,7 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
         new QueryCommand({
           TableName: this.tableName,
           KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-          ExpressionAttributeValues: {
-            ':pk': `SCHOOL#${schoolId}`,
-            ':prefix': 'STUDENT#',
-          },
+          ExpressionAttributeValues: { ':pk': `SCHOOL#${schoolId}`, ':prefix': 'STUDENT#' },
           ExclusiveStartKey: lastEvaluatedKey,
         }),
       );
@@ -145,14 +141,9 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
 
   async getPolicy(jurisdiction: string, version: number): Promise<PolicyVersion | null> {
     const res = await this.doc.send(
-      new GetCommand({
-        TableName: this.tableName,
-        Key: Keys.policy(jurisdiction, version),
-      }),
+      new GetCommand({ TableName: this.tableName, Key: Keys.policy(jurisdiction, version) }),
     );
-    if (!res.Item) {
-      return null;
-    }
+    if (!res.Item) return null;
     return PolicyVersionSchema.parse(res.Item['data']);
   }
 
@@ -169,6 +160,211 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
     );
   }
 
+  async createFile(file: StoredFileRecord): Promise<void> {
+    await this.doc.send(
+      new PutCommand({
+        TableName: this.tableName,
+        Item: {
+          ...Keys.file(file.schoolId, file.fileId),
+          entityType: 'FILE',
+          data: file,
+        },
+        ConditionExpression: 'attribute_not_exists(PK)',
+      }),
+    );
+  }
+
+  async getFile(schoolId: string, fileId: string): Promise<StoredFileRecord | null> {
+    const res = await this.doc.send(
+      new GetCommand({
+        TableName: this.tableName,
+        Key: Keys.file(schoolId, fileId),
+        ConsistentRead: true,
+      }),
+    );
+    return res.Item ? (res.Item['data'] as StoredFileRecord) : null;
+  }
+
+  async completeFile(file: StoredFileRecord): Promise<void> {
+    await this.doc.send(
+      new PutCommand({
+        TableName: this.tableName,
+        Item: {
+          ...Keys.file(file.schoolId, file.fileId),
+          entityType: 'FILE',
+          data: file,
+        },
+      }),
+    );
+  }
+
+  async saveNoticeAndAttempt(notice: StoredNoticeRecord, attempt?: OcrAttemptRecord): Promise<void> {
+    const items: NonNullable<ConstructorParameters<typeof TransactWriteCommand>[0]['TransactItems']> = [
+      {
+        Put: {
+          TableName: this.tableName,
+          Item: {
+            ...Keys.notice(notice.schoolId, notice.noticeId),
+            entityType: 'NOTICE',
+            currentAttemptId: notice.currentAttemptId ?? '',
+            data: notice,
+          },
+        },
+      },
+    ];
+
+    if (attempt) {
+      items.push({
+        Put: {
+          TableName: this.tableName,
+          Item: {
+            ...Keys.ocrAttempt(attempt.schoolId, attempt.noticeId, attempt.attemptId),
+            entityType: 'OCR_ATTEMPT',
+            data: attempt,
+          },
+        },
+      });
+    }
+
+    await this.doc.send(new TransactWriteCommand({ TransactItems: items }));
+  }
+
+  async getNotice(schoolId: string, noticeId: string): Promise<StoredNoticeRecord | null> {
+    const res = await this.doc.send(
+      new GetCommand({
+        TableName: this.tableName,
+        Key: Keys.notice(schoolId, noticeId),
+        ConsistentRead: true,
+      }),
+    );
+    return res.Item ? (res.Item['data'] as StoredNoticeRecord) : null;
+  }
+
+  async listNoticesBySchool(schoolId: string): Promise<StoredNoticeRecord[]> {
+    const res = await this.doc.send(
+      new QueryCommand({
+        TableName: this.tableName,
+        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+        ExpressionAttributeValues: { ':pk': `SCHOOL#${schoolId}`, ':prefix': 'NOTICE#' },
+      }),
+    );
+    return (res.Items ?? []).map((item) => item['data'] as StoredNoticeRecord);
+  }
+
+  async getOcrAttempt(
+    schoolId: string,
+    noticeId: string,
+    attemptId: string,
+  ): Promise<OcrAttemptRecord | null> {
+    const res = await this.doc.send(
+      new GetCommand({
+        TableName: this.tableName,
+        Key: Keys.ocrAttempt(schoolId, noticeId, attemptId),
+        ConsistentRead: true,
+      }),
+    );
+    return res.Item ? (res.Item['data'] as OcrAttemptRecord) : null;
+  }
+
+  async applyOcrResult(params: {
+    schoolId: string;
+    noticeId: string;
+    attemptId: string;
+    jobId: string;
+    status: 'SUCCEEDED' | 'FAILED';
+    suggestions?: NoticeOcrSuggestions;
+    errorCode?: string;
+    nowUtc: string;
+  }): Promise<'APPLIED' | 'IGNORED_STALE_OR_CONFIRMED'> {
+    const nextNoticeStatus = params.status === 'SUCCEEDED' ? 'OCR_READY' : 'OCR_FAILED';
+    try {
+      await this.doc.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Update: {
+                TableName: this.tableName,
+                Key: Keys.ocrAttempt(params.schoolId, params.noticeId, params.attemptId),
+                UpdateExpression:
+                  'SET #data.#status = :status, #data.jobId = :jobId, #data.updatedAt = :now' +
+                  (params.errorCode ? ', #data.errorCode = :err' : ''),
+                ConditionExpression: 'attribute_exists(PK) AND #data.#status = :pending',
+                ExpressionAttributeNames: { '#data': 'data', '#status': 'status' },
+                ExpressionAttributeValues: {
+                  ':status': params.status,
+                  ':jobId': params.jobId,
+                  ':now': params.nowUtc,
+                  ':pending': 'PENDING',
+                  ...(params.errorCode ? { ':err': params.errorCode } : {}),
+                },
+              },
+            },
+            {
+              Update: {
+                TableName: this.tableName,
+                Key: Keys.notice(params.schoolId, params.noticeId),
+                UpdateExpression:
+                  'SET #data.#status = :noticeStatus, #data.updatedAt = :now' +
+                  (params.suggestions ? ', #data.suggestions = :suggestions' : ''),
+                ConditionExpression:
+                  'currentAttemptId = :attemptId AND #data.#status <> :confirmed',
+                ExpressionAttributeNames: { '#data': 'data', '#status': 'status' },
+                ExpressionAttributeValues: {
+                  ':noticeStatus': nextNoticeStatus,
+                  ':now': params.nowUtc,
+                  ':attemptId': params.attemptId,
+                  ':confirmed': 'CONFIRMED',
+                  ...(params.suggestions ? { ':suggestions': params.suggestions } : {}),
+                },
+              },
+            },
+          ],
+        }),
+      );
+      return 'APPLIED';
+    } catch (err) {
+      if ((err as { name?: string })?.name === 'TransactionCanceledException') {
+        return 'IGNORED_STALE_OR_CONFIRMED';
+      }
+      throw err;
+    }
+  }
+
+  async saveApprovalOrder(approval: ApprovalOrder): Promise<void> {
+    await this.doc.send(
+      new PutCommand({
+        TableName: this.tableName,
+        Item: {
+          ...Keys.approvalOrder(approval.schoolId, approval.approvalId),
+          entityType: 'APPROVAL_ORDER',
+          data: approval,
+        },
+      }),
+    );
+  }
+
+  async getApprovalOrder(schoolId: string, approvalId: string): Promise<ApprovalOrder | null> {
+    const res = await this.doc.send(
+      new GetCommand({
+        TableName: this.tableName,
+        Key: Keys.approvalOrder(schoolId, approvalId),
+        ConsistentRead: true,
+      }),
+    );
+    return res.Item ? ApprovalOrderSchema.parse(res.Item['data']) : null;
+  }
+
+  async listApprovalsBySchool(schoolId: string): Promise<ApprovalOrder[]> {
+    const res = await this.doc.send(
+      new QueryCommand({
+        TableName: this.tableName,
+        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+        ExpressionAttributeValues: { ':pk': `SCHOOL#${schoolId}`, ':prefix': 'APPROVAL#' },
+      }),
+    );
+    return (res.Items ?? []).map((item) => ApprovalOrderSchema.parse(item['data']));
+  }
+
   async listCampaignsBySchool(
     schoolId: string,
     options: { limit?: number; cursor?: string | null } = {},
@@ -179,18 +375,15 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
         TableName: this.tableName,
         IndexName: 'GSI1',
         KeyConditionExpression: 'GSI1PK = :gsi1pk',
-        ExpressionAttributeValues: {
-          ':gsi1pk': `SCHOOL#${schoolId}#CAMPAIGNS`,
-        },
+        ExpressionAttributeValues: { ':gsi1pk': `SCHOOL#${schoolId}#CAMPAIGNS` },
         ScanIndexForward: false,
         Limit: limit,
         ExclusiveStartKey: options.cursor ? decodeCursor(options.cursor) : undefined,
       }),
     );
 
-    const items = (res.Items ?? []).map((item) => CampaignSchema.parse(item['data']));
     return {
-      items,
+      items: (res.Items ?? []).map((item) => CampaignSchema.parse(item['data'])),
       nextCursor: res.LastEvaluatedKey ? encodeCursor(res.LastEvaluatedKey) : null,
     };
   }
@@ -203,10 +396,7 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
         ConsistentRead: true,
       }),
     );
-    if (!res.Item) {
-      return null;
-    }
-    return CampaignSchema.parse(res.Item['data']);
+    return res.Item ? CampaignSchema.parse(res.Item['data']) : null;
   }
 
   async saveCampaign(campaign: Campaign, createdAtIso: string = new Date().toISOString()): Promise<void> {
@@ -222,5 +412,133 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
         },
       }),
     );
+  }
+
+  async approveCampaignWithDateReservations(params: {
+    campaign: Campaign;
+    expectedVersion: number;
+    datesToReserve: readonly string[];
+    audit: AuditRecord;
+  }): Promise<void> {
+    const transactItems: NonNullable<
+      ConstructorParameters<typeof TransactWriteCommand>[0]['TransactItems']
+    > = [
+      {
+        Update: {
+          TableName: this.tableName,
+          Key: Keys.campaignMeta(params.campaign.campaignId),
+          UpdateExpression: 'SET #data = :campaign',
+          ConditionExpression: 'attribute_exists(PK) AND #data.#ver = :expectedVersion',
+          ExpressionAttributeNames: { '#data': 'data', '#ver': 'version' },
+          ExpressionAttributeValues: {
+            ':campaign': params.campaign,
+            ':expectedVersion': params.expectedVersion,
+          },
+        },
+      },
+      {
+        Put: {
+          TableName: this.tableName,
+          Item: {
+            ...Keys.audit(params.campaign.campaignId, params.audit.timestamp, params.audit.auditId),
+            entityType: 'AUDIT',
+            data: params.audit,
+          },
+        },
+      },
+      ...params.datesToReserve.map((date) => ({
+        Put: {
+          TableName: this.tableName,
+          Item: {
+            ...Keys.schoolDateReservation(params.campaign.schoolId, date),
+            entityType: 'DATE_RESERVATION',
+            campaignId: params.campaign.campaignId,
+          },
+          ConditionExpression: 'attribute_not_exists(PK) OR campaignId = :cid',
+          ExpressionAttributeValues: { ':cid': params.campaign.campaignId },
+        },
+      })),
+    ];
+
+    try {
+      await this.doc.send(new TransactWriteCommand({ TransactItems: transactItems }));
+    } catch (err) {
+      if ((err as { name?: string })?.name === 'TransactionCanceledException') {
+        const reasons = (err as { CancellationReasons?: Array<{ Code?: string }> })
+          ?.CancellationReasons;
+        const dateConflict = reasons?.slice(2).some((r) => r.Code === 'ConditionalCheckFailed');
+        if (dateConflict) {
+          throw new DomainError(
+            'DATE_OVERLAP_CONFLICT',
+            'One or more covered dates are already reserved by another approved campaign.',
+          );
+        }
+        throw new DomainError('STALE_VERSION', 'Campaign version mismatch during approval.');
+      }
+      throw err;
+    }
+  }
+
+  async transitionCampaignWithAudit(params: {
+    campaign: Campaign;
+    expectedVersion: number;
+    audit: AuditRecord;
+    datesToRelease?: readonly string[];
+  }): Promise<void> {
+    const transactItems: NonNullable<
+      ConstructorParameters<typeof TransactWriteCommand>[0]['TransactItems']
+    > = [
+      {
+        Update: {
+          TableName: this.tableName,
+          Key: Keys.campaignMeta(params.campaign.campaignId),
+          UpdateExpression: 'SET #data = :campaign',
+          ConditionExpression: 'attribute_exists(PK) AND #data.#ver = :expectedVersion',
+          ExpressionAttributeNames: { '#data': 'data', '#ver': 'version' },
+          ExpressionAttributeValues: {
+            ':campaign': params.campaign,
+            ':expectedVersion': params.expectedVersion,
+          },
+        },
+      },
+      {
+        Put: {
+          TableName: this.tableName,
+          Item: {
+            ...Keys.audit(params.campaign.campaignId, params.audit.timestamp, params.audit.auditId),
+            entityType: 'AUDIT',
+            data: params.audit,
+          },
+        },
+      },
+      ...(params.datesToRelease ?? []).map((date) => ({
+        Delete: {
+          TableName: this.tableName,
+          Key: Keys.schoolDateReservation(params.campaign.schoolId, date),
+          ConditionExpression: 'campaignId = :cid',
+          ExpressionAttributeValues: { ':cid': params.campaign.campaignId },
+        },
+      })),
+    ];
+
+    try {
+      await this.doc.send(new TransactWriteCommand({ TransactItems: transactItems }));
+    } catch (err) {
+      if ((err as { name?: string })?.name === 'TransactionCanceledException') {
+        throw new DomainError('STALE_VERSION', 'Campaign version mismatch during transition.');
+      }
+      throw err;
+    }
+  }
+
+  async listAuditEvents(campaignId: string): Promise<AuditRecord[]> {
+    const res = await this.doc.send(
+      new QueryCommand({
+        TableName: this.tableName,
+        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+        ExpressionAttributeValues: { ':pk': `CAMPAIGN#${campaignId}`, ':prefix': 'AUDIT#' },
+      }),
+    );
+    return (res.Items ?? []).map((item) => item['data'] as AuditRecord);
   }
 }

@@ -1,11 +1,20 @@
-import type {
-  Campaign,
-  PolicyVersion,
-  RosterEntry,
-  School,
-  StaffAssignment,
+import {
+  DomainError,
+  type ApprovalOrder,
+  type Campaign,
+  type PolicyVersion,
+  type RosterEntry,
+  type School,
+  type StaffAssignment,
 } from '@poshanpass/domain';
-import type { CampaignPage, PoshanPassRepository } from './types.js';
+import type { NoticeOcrSuggestions, OcrAttemptRecord } from '@poshanpass/ocr';
+import type {
+  AuditRecord,
+  CampaignPage,
+  PoshanPassRepository,
+  StoredFileRecord,
+  StoredNoticeRecord,
+} from './types.js';
 
 interface StoredCampaign {
   campaign: Campaign;
@@ -20,7 +29,13 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
   private readonly schoolsById = new Map<string, School>();
   private readonly rosterBySchool = new Map<string, Map<string, RosterEntry>>();
   private readonly policies = new Map<string, PolicyVersion>();
+  private readonly files = new Map<string, StoredFileRecord>();
+  private readonly notices = new Map<string, StoredNoticeRecord>();
+  private readonly ocrAttempts = new Map<string, OcrAttemptRecord>();
+  private readonly approvals = new Map<string, ApprovalOrder>();
   private readonly campaignsById = new Map<string, StoredCampaign>();
+  private readonly reservedDates = new Map<string, string>(); // `${schoolId}#${date}` -> campaignId
+  private readonly auditsByCampaign = new Map<string, AuditRecord[]>();
 
   async getStaffAssignment(cognitoSub: string): Promise<StaffAssignment | null> {
     return this.staffBySub.get(cognitoSub) ?? null;
@@ -63,6 +78,98 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
     this.policies.set(`${policy.jurisdiction}#${policy.version}`, policy);
   }
 
+  async createFile(file: StoredFileRecord): Promise<void> {
+    this.files.set(`${file.schoolId}#${file.fileId}`, file);
+  }
+
+  async getFile(schoolId: string, fileId: string): Promise<StoredFileRecord | null> {
+    return this.files.get(`${schoolId}#${fileId}`) ?? null;
+  }
+
+  async completeFile(file: StoredFileRecord): Promise<void> {
+    this.files.set(`${file.schoolId}#${file.fileId}`, file);
+  }
+
+  async saveNoticeAndAttempt(notice: StoredNoticeRecord, attempt?: OcrAttemptRecord): Promise<void> {
+    this.notices.set(`${notice.schoolId}#${notice.noticeId}`, notice);
+    if (attempt) {
+      this.ocrAttempts.set(`${attempt.schoolId}#${attempt.noticeId}#${attempt.attemptId}`, attempt);
+    }
+  }
+
+  async getNotice(schoolId: string, noticeId: string): Promise<StoredNoticeRecord | null> {
+    return this.notices.get(`${schoolId}#${noticeId}`) ?? null;
+  }
+
+  async listNoticesBySchool(schoolId: string): Promise<StoredNoticeRecord[]> {
+    return [...this.notices.values()]
+      .filter((n) => n.schoolId === schoolId)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  async getOcrAttempt(
+    schoolId: string,
+    noticeId: string,
+    attemptId: string,
+  ): Promise<OcrAttemptRecord | null> {
+    return this.ocrAttempts.get(`${schoolId}#${noticeId}#${attemptId}`) ?? null;
+  }
+
+  async applyOcrResult(params: {
+    schoolId: string;
+    noticeId: string;
+    attemptId: string;
+    jobId: string;
+    status: 'SUCCEEDED' | 'FAILED';
+    suggestions?: NoticeOcrSuggestions;
+    errorCode?: string;
+    nowUtc: string;
+  }): Promise<'APPLIED' | 'IGNORED_STALE_OR_CONFIRMED'> {
+    const noticeKey = `${params.schoolId}#${params.noticeId}`;
+    const attemptKey = `${params.schoolId}#${params.noticeId}#${params.attemptId}`;
+    const notice = this.notices.get(noticeKey);
+    const attempt = this.ocrAttempts.get(attemptKey);
+
+    if (
+      !notice ||
+      !attempt ||
+      notice.status === 'CONFIRMED' ||
+      notice.currentAttemptId !== params.attemptId ||
+      attempt.status !== 'PENDING'
+    ) {
+      return 'IGNORED_STALE_OR_CONFIRMED';
+    }
+
+    this.ocrAttempts.set(attemptKey, {
+      ...attempt,
+      status: params.status,
+      jobId: params.jobId,
+      updatedAt: params.nowUtc,
+      ...(params.errorCode ? { errorCode: params.errorCode } : {}),
+    });
+
+    this.notices.set(noticeKey, {
+      ...notice,
+      status: params.status === 'SUCCEEDED' ? 'OCR_READY' : 'OCR_FAILED',
+      updatedAt: params.nowUtc,
+      ...(params.suggestions ? { suggestions: params.suggestions } : {}),
+    });
+
+    return 'APPLIED';
+  }
+
+  async saveApprovalOrder(approval: ApprovalOrder): Promise<void> {
+    this.approvals.set(`${approval.schoolId}#${approval.approvalId}`, approval);
+  }
+
+  async getApprovalOrder(schoolId: string, approvalId: string): Promise<ApprovalOrder | null> {
+    return this.approvals.get(`${schoolId}#${approvalId}`) ?? null;
+  }
+
+  async listApprovalsBySchool(schoolId: string): Promise<ApprovalOrder[]> {
+    return [...this.approvals.values()].filter((a) => a.schoolId === schoolId);
+  }
+
   async listCampaignsBySchool(
     schoolId: string,
     options: { limit?: number; cursor?: string | null } = {},
@@ -103,5 +210,85 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
       campaign,
       createdAtIso: existing?.createdAtIso ?? createdAtIso ?? new Date().toISOString(),
     });
+  }
+
+  async approveCampaignWithDateReservations(params: {
+    campaign: Campaign;
+    expectedVersion: number;
+    datesToReserve: readonly string[];
+    audit: AuditRecord;
+  }): Promise<void> {
+    const existing = this.campaignsById.get(params.campaign.campaignId);
+    if (!existing) {
+      throw new DomainError('NOT_FOUND', 'Campaign not found.');
+    }
+    if (existing.campaign.version !== params.expectedVersion) {
+      throw new DomainError('STALE_VERSION', 'Campaign version mismatch during approval.');
+    }
+
+    const conflicts: string[] = [];
+    for (const date of params.datesToReserve) {
+      const owner = this.reservedDates.get(`${params.campaign.schoolId}#${date}`);
+      if (owner && owner !== params.campaign.campaignId) {
+        conflicts.push(date);
+      }
+    }
+    if (conflicts.length > 0) {
+      throw new DomainError(
+        'DATE_OVERLAP_CONFLICT',
+        `Covered dates already reserved by another approved campaign: ${conflicts.join(', ')}`,
+        [{ field: 'dates', message: `Conflicting dates: ${conflicts.join(', ')}` }],
+      );
+    }
+
+    for (const date of params.datesToReserve) {
+      this.reservedDates.set(`${params.campaign.schoolId}#${date}`, params.campaign.campaignId);
+    }
+
+    this.campaignsById.set(params.campaign.campaignId, {
+      ...existing,
+      campaign: params.campaign,
+    });
+
+    const list = this.auditsByCampaign.get(params.campaign.campaignId) ?? [];
+    list.push(params.audit);
+    this.auditsByCampaign.set(params.campaign.campaignId, list);
+  }
+
+  async transitionCampaignWithAudit(params: {
+    campaign: Campaign;
+    expectedVersion: number;
+    audit: AuditRecord;
+    datesToRelease?: readonly string[];
+  }): Promise<void> {
+    const existing = this.campaignsById.get(params.campaign.campaignId);
+    if (!existing) {
+      throw new DomainError('NOT_FOUND', 'Campaign not found.');
+    }
+    if (existing.campaign.version !== params.expectedVersion) {
+      throw new DomainError('STALE_VERSION', 'Campaign version mismatch.');
+    }
+
+    if (params.datesToRelease) {
+      for (const date of params.datesToRelease) {
+        const key = `${params.campaign.schoolId}#${date}`;
+        if (this.reservedDates.get(key) === params.campaign.campaignId) {
+          this.reservedDates.delete(key);
+        }
+      }
+    }
+
+    this.campaignsById.set(params.campaign.campaignId, {
+      ...existing,
+      campaign: params.campaign,
+    });
+
+    const list = this.auditsByCampaign.get(params.campaign.campaignId) ?? [];
+    list.push(params.audit);
+    this.auditsByCampaign.set(params.campaign.campaignId, list);
+  }
+
+  async listAuditEvents(campaignId: string): Promise<AuditRecord[]> {
+    return [...(this.auditsByCampaign.get(campaignId) ?? [])];
   }
 }
