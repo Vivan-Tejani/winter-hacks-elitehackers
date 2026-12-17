@@ -24,10 +24,20 @@ Use this file for decisions and completed work the whole team needs to know abou
 
 ## Unreleased
 
+### Phase owners
+
+| Area | Owner |
+|---|---|
+| Product | _TBD — assign team member_ |
+| AWS | _TBD — assign team member_ |
+| Demo verification | _TBD — assign team member_ |
+
 Add new work here. Use one entry per delivered behaviour or decision and move it into a dated release when the team is ready.
 
 | Date | Owner | Type | Change and reason | Affected workflow or data | Evidence / verification | Status |
 |---|---|---|---|---|---|---|
+| 2026-12-18 | _TBD_ | Added | Phase 1 baseline monorepo: npm workspaces (`apps/web`, `packages/domain`, `services/api`, `services/ocr`, `tests/e2e`), strict TypeScript, Node 24 config, Vite + React Router route shells (`/staff`, `/staff/notices/new`, `/staff/campaigns/:id`, `/staff/campaigns/:id/pickup`, `/pass`), Vitest, Playwright, AWS SDK v3, SAM baseline template (`infra/template.yaml`), and `README.md`. | Repo structure, local dev/build/test tooling, staff & family route shells | `npm ci`, `npm run typecheck`, `npm test`, `npm run build`, `npm run test:e2e` | Verified |
+| 2026-12-18 | _TBD_ | Decision | **AWS TODO (Deferred):** Install AWS SAM CLI, configure `poshanpass-dev` AWS profile in `ap-south-1`, run `sam validate --lint` / `sam build` / `sam deploy` (`dev` and `demo` stacks), configure Cognito callback/logout URLs and CORS, create Secrets Manager HMAC secret, provision 3 Cognito demo staff accounts, seed DynamoDB, and run live Mumbai smoke tests (Textract, Polly, Auth, DynamoDB transactions, CloudFront) + billing alert. | `infra/template.yaml`, Cognito, DynamoDB, S3, CloudFront, Secrets Manager, Textract, Polly | Deferred until AWS account setup | Proposed (TODO) |
 | YYYY-MM-DD | Name | Added / Changed / Fixed / Decision | What changed and why | Screen, API, policy, data or operations | PR, test, or source link | Proposed / Implemented / Verified |
 
 For a policy or architecture decision, include the options considered, the choice, effective version, and whether older snapshots or clients need migration. If a new decision supersedes one above, reference its decision ID. For a defect, state how it was triggered, the user-visible fix, and how it was verified.
