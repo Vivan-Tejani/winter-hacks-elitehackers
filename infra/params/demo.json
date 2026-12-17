@@ -1,0 +1,7 @@
+[
+  { "ParameterKey": "EnvironmentName", "ParameterValue": "demo" },
+  { "ParameterKey": "AllowedOrigins", "ParameterValue": "https://REPLACE_WITH_CLOUDFRONT_DOMAIN" },
+  { "ParameterKey": "CallbackUrls", "ParameterValue": "https://REPLACE_WITH_CLOUDFRONT_DOMAIN/staff" },
+  { "ParameterKey": "LogoutUrls", "ParameterValue": "https://REPLACE_WITH_CLOUDFRONT_DOMAIN/staff" },
+  { "ParameterKey": "CognitoDomainPrefix", "ParameterValue": "poshanpass-demo-auth" }
+]

@@ -1,8 +1,8 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  PoshanPass baseline SAM template (Phase 1).
-  Infrastructure for Cognito, DynamoDB, S3, CloudFront, SQS/SNS, and scoped Lambda roles is expanded in Phase 3.
+  PoshanPass infrastructure stack (Phase 3 IaC).
+  Deploy separate stacks for dev and demo in ap-south-1.
 
 Parameters:
   EnvironmentName:
@@ -12,30 +12,450 @@ Parameters:
       - dev
       - demo
     Description: Deployment environment (separate stacks for dev and demo)
+  AllowedOrigins:
+    Type: CommaDelimitedList
+    Default: 'http://localhost:5173'
+    Description: Exact CORS browser origins (include CloudFront URL in deployed environments)
+  CallbackUrls:
+    Type: CommaDelimitedList
+    Default: 'http://localhost:5173/staff'
+    Description: Exact Cognito OAuth callback URLs (include localhost only in dev)
+  LogoutUrls:
+    Type: CommaDelimitedList
+    Default: 'http://localhost:5173/staff'
+    Description: Exact Cognito OAuth logout URLs (include localhost only in dev)
+  CognitoDomainPrefix:
+    Type: String
+    Default: poshanpass-dev-auth
+    Description: Globally unique Cognito Hosted/Managed Login domain prefix
+  PollyFallbackVoice:
+    Type: String
+    Default: Aditi
+    AllowedValues:
+      - Kajal
+      - Aditi
+    Description: Fallback Polly voice if Kajal Neural smoke test fails in ap-south-1
 
 Globals:
   Function:
     Runtime: nodejs24.x
     Architectures:
       - arm64
-    Timeout: 10
+    Timeout: 15
     MemorySize: 256
     Environment:
       Variables:
         ENVIRONMENT: !Ref EnvironmentName
         TZ: Asia/Kolkata
+        TABLE_NAME: !Ref PoshanPassTable
+        DOCUMENTS_BUCKET: !Ref DocumentsBucket
+        AUDIO_BUCKET: !Ref AudioBucket
+        TOKEN_SECRET_ARN: !Ref TokenSigningSecret
+        TEXTRACT_TOPIC_ARN: !Ref TextractCompletionTopic
+        TEXTRACT_ROLE_ARN: !GetAtt TextractPublishRole.Arn
+        POLLY_VOICE_PRIMARY: Kajal
+        POLLY_VOICE_FALLBACK: !Ref PollyFallbackVoice
 
 Resources:
+  # ---------------------------------------------------------------------------
+  # DynamoDB single-table store (on-demand + GSI1 + TTL + PITR)
+  # ---------------------------------------------------------------------------
+  PoshanPassTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub 'poshanpass-${EnvironmentName}'
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: ttlEpochSeconds
+        Enabled: true
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+        - AttributeName: GSI1PK
+          AttributeType: S
+        - AttributeName: GSI1SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - AttributeName: GSI1PK
+              KeyType: HASH
+            - AttributeName: GSI1SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  # ---------------------------------------------------------------------------
+  # Private S3 buckets (documents, audio cache, and static SPA behind OAC)
+  # ---------------------------------------------------------------------------
+  DocumentsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'poshanpass-${EnvironmentName}-docs-${AWS::AccountId}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireDemoDocumentsAfter30Days
+            Status: Enabled
+            ExpirationInDays: 30
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders:
+              - '*'
+            AllowedMethods:
+              - POST
+              - GET
+            AllowedOrigins: !Ref AllowedOrigins
+            MaxAge: 300
+
+  AudioBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'poshanpass-${EnvironmentName}-audio-${AWS::AccountId}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireCachedAudioAfter30Days
+            Status: Enabled
+            ExpirationInDays: 30
+
+  WebBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'poshanpass-${EnvironmentName}-web-${AWS::AccountId}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  WebOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub 'poshanpass-${EnvironmentName}-oac'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  SpaRoutingFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub 'poshanpass-${EnvironmentName}-spa-route'
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Rewrite recognized SPA paths to /index.html
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          var uri = request.uri;
+          if (uri === '/staff' || uri.indexOf('/staff/') === 0 || uri === '/pass' || uri.indexOf('/pass/') === 0) {
+            request.uri = '/index.html';
+          }
+          return request;
+        }
+
+  WebResponseHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub 'poshanpass-${EnvironmentName}-security-headers'
+        SecurityHeadersConfig:
+          ContentTypeOptions:
+            Override: true
+          FrameOptions:
+            FrameOption: DENY
+            Override: true
+          ReferrerPolicy:
+            ReferrerPolicy: no-referrer
+            Override: true
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 31536000
+            IncludeSubdomains: true
+            Override: true
+
+  WebDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        DefaultRootObject: index.html
+        Origins:
+          - Id: WebS3Origin
+            DomainName: !GetAtt WebBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt WebOriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+        DefaultCacheBehavior:
+          TargetOriginId: WebS3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          AllowedMethods:
+            - GET
+            - HEAD
+          CachedMethods:
+            - GET
+            - HEAD
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # CachingOptimized
+          ResponseHeadersPolicyId: !Ref WebResponseHeadersPolicy
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt SpaRoutingFunction.FunctionARN
+
+  WebBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref WebBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudFrontOACRead
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${WebBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${WebDistribution}'
+
+  # ---------------------------------------------------------------------------
+  # Secrets Manager for HMAC pass codes and family capability signatures
+  # ---------------------------------------------------------------------------
+  TokenSigningSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub 'poshanpass/${EnvironmentName}/token-signing-key'
+      Description: HMAC key for PoshanPass code derivation, lookup digests, and family link signatures
+      GenerateSecretString:
+        PasswordLength: 64
+        ExcludePunctuation: true
+
+  # ---------------------------------------------------------------------------
+  # Cognito User Pool (admin-provisioned staff only, Auth Code + PKCE, scoped API)
+  # ---------------------------------------------------------------------------
+  StaffUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub 'poshanpass-${EnvironmentName}-staff'
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      UsernameAttributes:
+        - email
+      AutoVerifiedAttributes:
+        - email
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+
+  StaffApiResourceServer:
+    Type: AWS::Cognito::UserPoolResourceServer
+    Properties:
+      UserPoolId: !Ref StaffUserPool
+      Identifier: poshanpass-api
+      Name: PoshanPass Staff API
+      Scopes:
+        - ScopeName: staff
+          ScopeDescription: Scoped access to PoshanPass staff endpoints
+
+  StaffUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    DependsOn: StaffApiResourceServer
+    Properties:
+      ClientName: !Sub 'poshanpass-${EnvironmentName}-web'
+      UserPoolId: !Ref StaffUserPool
+      GenerateSecret: false
+      SupportedIdentityProviders:
+        - COGNITO
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows:
+        - code
+      AllowedOAuthScopes:
+        - openid
+        - profile
+        - email
+        - poshanpass-api/staff
+      CallbackURLs: !Ref CallbackUrls
+      LogoutURLs: !Ref LogoutUrls
+      PreventUserExistenceErrors: ENABLED
+
+  StaffUserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Ref CognitoDomainPrefix
+      UserPoolId: !Ref StaffUserPool
+
+  # ---------------------------------------------------------------------------
+  # Async Textract completion pipeline (SNS -> SQS + DLQ -> OCR Lambda)
+  # ---------------------------------------------------------------------------
+  TextractCompletionTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub 'poshanpass-${EnvironmentName}-textract-done'
+
+  TextractCompletionDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub 'poshanpass-${EnvironmentName}-textract-dlq'
+      MessageRetentionPeriod: 1209600
+
+  TextractCompletionQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub 'poshanpass-${EnvironmentName}-textract-queue'
+      VisibilityTimeout: 90
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt TextractCompletionDLQ.Arn
+        maxReceiveCount: 3
+
+  TextractQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
+        - !Ref TextractCompletionQueue
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: sns.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: !GetAtt TextractCompletionQueue.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !Ref TextractCompletionTopic
+
+  TextractSnsSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref TextractCompletionTopic
+      Protocol: sqs
+      Endpoint: !GetAtt TextractCompletionQueue.Arn
+      RawMessageDelivery: true
+
+  TextractPublishRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: textract.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: PublishTextractCompletion
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref TextractCompletionTopic
+
+  # ---------------------------------------------------------------------------
+  # HTTP API Gateway with Cognito JWT authorizer + exact CORS origins
+  # ---------------------------------------------------------------------------
   HttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: $default
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 50
+        ThrottlingRateLimit: 25
+      CorsConfiguration:
+        AllowOrigins: !Ref AllowedOrigins
+        AllowMethods:
+          - GET
+          - POST
+          - PATCH
+          - OPTIONS
+        AllowHeaders:
+          - authorization
+          - content-type
+          - idempotency-key
+        MaxAge: 300
+      Auth:
+        DefaultAuthorizer: CognitoStaffJwt
+        Authorizers:
+          CognitoStaffJwt:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${StaffUserPool}'
+              audience:
+                - !Ref StaffUserPoolClient
+            AuthorizationScopes:
+              - poshanpass-api/staff
 
-  HealthFunction:
+  # ---------------------------------------------------------------------------
+  # Least-privilege Lambda functions & 14-day CloudWatch log groups
+  # ---------------------------------------------------------------------------
+  StaffApiFunction:
     Type: AWS::Serverless::Function
     Properties:
+      FunctionName: !Sub 'poshanpass-${EnvironmentName}-staff-api'
       CodeUri: ../services/api
-      Handler: src/index.healthHandler
+      Handler: src/handlers/staff.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PoshanPassTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - s3:GetObject
+                - s3:GetObjectVersion
+                - s3:PutObject
+                - s3:HeadObject
+              Resource: !Sub '${DocumentsBucket.Arn}/*'
+            - Effect: Allow
+              Action:
+                - textract:StartDocumentTextDetection
+              Resource: '*'
+            - Effect: Allow
+              Action:
+                - secretsmanager:GetSecretValue
+              Resource: !Ref TokenSigningSecret
+            - Effect: Allow
+              Action:
+                - iam:PassRole
+              Resource: !GetAtt TextractPublishRole.Arn
       Events:
         HealthGet:
           Type: HttpApi
@@ -43,6 +463,122 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /v1/health
             Method: GET
+            Auth:
+              Authorizer: NONE
+        StaffMeGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/me
+            Method: GET
+        SchoolCampaignsGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/schools/{id}/campaigns
+            Method: GET
+        SchoolRosterGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/schools/{id}/roster
+            Method: GET
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Minify: false
+        Target: es2024
+        Sourcemap: true
+        EntryPoints:
+          - src/handlers/staff.ts
+
+  StaffApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${StaffApiFunction}'
+      RetentionInDays: 14
+
+  FamilyApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub 'poshanpass-${EnvironmentName}-family-api'
+      CodeUri: ../services/api
+      Handler: src/handlers/family.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref PoshanPassTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - s3:GetObject
+                - s3:PutObject
+                - s3:HeadObject
+              Resource: !Sub '${AudioBucket.Arn}/*'
+            - Effect: Allow
+              Action:
+                - polly:SynthesizeSpeech
+              Resource: '*'
+            - Effect: Allow
+              Action:
+                - secretsmanager:GetSecretValue
+              Resource: !Ref TokenSigningSecret
+      Events:
+        FamilyPassPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/family/pass
+            Method: POST
+            Auth:
+              Authorizer: NONE
+        FamilyAudioPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/family/audio
+            Method: POST
+            Auth:
+              Authorizer: NONE
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Minify: false
+        Target: es2024
+        Sourcemap: true
+        EntryPoints:
+          - src/handlers/family.ts
+
+  FamilyApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${FamilyApiFunction}'
+      RetentionInDays: 14
+
+  OcrResultsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub 'poshanpass-${EnvironmentName}-ocr-results'
+      CodeUri: ../services/ocr
+      Handler: src/index.ocrResultsHandler
+      Timeout: 60
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PoshanPassTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - textract:GetDocumentTextDetection
+              Resource: '*'
+      Events:
+        TextractQueueEvent:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt TextractCompletionQueue.Arn
+            BatchSize: 5
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -53,7 +589,85 @@ Resources:
         EntryPoints:
           - src/index.ts
 
+  OcrResultsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${OcrResultsFunction}'
+      RetentionInDays: 14
+
+  # ---------------------------------------------------------------------------
+  # Basic CloudWatch Alarms (API 5xx, OCR DLQ depth, Lambda errors)
+  # ---------------------------------------------------------------------------
+  Api5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub 'poshanpass-${EnvironmentName}-api-5xx'
+      Namespace: AWS/ApiGateway
+      MetricName: 5xx
+      Dimensions:
+        - Name: ApiId
+          Value: !Ref HttpApi
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  OcrDlqDepthAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub 'poshanpass-${EnvironmentName}-ocr-dlq'
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt TextractCompletionDLQ.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  OcrLambdaErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub 'poshanpass-${EnvironmentName}-ocr-errors'
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref OcrResultsFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
 Outputs:
   ApiOrigin:
     Description: Base URL for the HTTP API
-    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+    Value: !Sub 'https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com'
+  CloudFrontUrl:
+    Description: Public HTTPS origin for the SPA
+    Value: !Sub 'https://${WebDistribution.DomainName}'
+  WebBucketName:
+    Description: Private S3 bucket for compiled SPA assets
+    Value: !Ref WebBucket
+  CognitoUserPoolId:
+    Description: Staff Cognito User Pool ID
+    Value: !Ref StaffUserPool
+  CognitoClientId:
+    Description: Staff Cognito App Client ID (Auth Code + PKCE)
+    Value: !Ref StaffUserPoolClient
+  CognitoHostedUiOrigin:
+    Description: Cognito Managed Login base URL
+    Value: !Sub 'https://${CognitoDomainPrefix}.auth.${AWS::Region}.amazoncognito.com'
+  TableName:
+    Description: DynamoDB table name
+    Value: !Ref PoshanPassTable
+  TokenSecretArn:
+    Description: Secrets Manager ARN for token signing secret
+    Value: !Ref TokenSigningSecret

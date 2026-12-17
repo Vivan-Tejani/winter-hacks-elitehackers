@@ -1,0 +1,57 @@
+/**
+ * Single-table DynamoDB key builders matching Build Guide Section 2.
+ */
+export const Keys = {
+  staffProfile: (cognitoSub: string) => ({
+    PK: `STAFF#${cognitoSub}`,
+    SK: 'PROFILE',
+  }),
+  schoolProfile: (schoolId: string) => ({
+    PK: `SCHOOL#${schoolId}`,
+    SK: 'PROFILE',
+  }),
+  rosterEntry: (schoolId: string, studentId: string) => ({
+    PK: `SCHOOL#${schoolId}`,
+    SK: `STUDENT#${studentId}`,
+  }),
+  notice: (schoolId: string, noticeId: string) => ({
+    PK: `SCHOOL#${schoolId}`,
+    SK: `NOTICE#${noticeId}`,
+  }),
+  file: (schoolId: string, fileId: string) => ({
+    PK: `SCHOOL#${schoolId}`,
+    SK: `FILE#${fileId}`,
+  }),
+  policy: (jurisdiction: string, version: number) => ({
+    PK: `POLICY#${jurisdiction}`,
+    SK: `VERSION#${version}`,
+  }),
+  campaignMeta: (campaignId: string) => ({
+    PK: `CAMPAIGN#${campaignId}`,
+    SK: 'META',
+  }),
+  campaignSchoolIndex: (schoolId: string, createdAtIso: string, campaignId: string) => ({
+    GSI1PK: `SCHOOL#${schoolId}#CAMPAIGNS`,
+    GSI1SK: `CREATED#${createdAtIso}#${campaignId}`,
+  }),
+  pass: (campaignId: string, codeDigest: string) => ({
+    PK: `CAMPAIGN#${campaignId}`,
+    SK: `PASS#${codeDigest}`,
+  }),
+  pickupRequest: (campaignId: string, idempotencyUuid: string) => ({
+    PK: `CAMPAIGN#${campaignId}`,
+    SK: `REQUEST#${idempotencyUuid}`,
+  }),
+  audit: (campaignId: string, isoTimestamp: string, eventId: string) => ({
+    PK: `CAMPAIGN#${campaignId}`,
+    SK: `AUDIT#${isoTimestamp}#${eventId}`,
+  }),
+  schoolDateReservation: (schoolId: string, isoDate: string) => ({
+    PK: `SCHOOL#${schoolId}`,
+    SK: `DAY#${isoDate}`,
+  }),
+  operatorRateLimit: (cognitoSub: string, utcMinute: string) => ({
+    PK: `STAFF#${cognitoSub}`,
+    SK: `RATE#${utcMinute}`,
+  }),
+} as const;

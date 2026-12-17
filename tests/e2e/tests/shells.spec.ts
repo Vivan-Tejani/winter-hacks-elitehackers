@@ -1,12 +1,20 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('Phase 1 route shells', () => {
-  test('renders staff route shells', async ({ page }) => {
+  test('renders staff route shells and supports local role switching', async ({ page }) => {
     await page.goto('/staff');
     await expect(page.getByRole('heading', { name: 'Scoped campaigns' })).toBeVisible();
 
+    await page.getByRole('button', { name: 'Sign in as COORDINATOR' }).click();
+    await expect(page.getByTestId('signed-in-role')).toHaveText('COORDINATOR');
+
     await page.goto('/staff/notices/new');
     await expect(page.getByRole('heading', { name: 'Upload closure notice' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: 'Sign in as OPERATOR' }).click();
+    await expect(page.getByTestId('signed-in-role')).toHaveText('OPERATOR');
+    await expect(page.getByRole('alert')).toContainText('only a school coordinator');
 
     await page.goto('/staff/campaigns/demo-1');
     await expect(page.getByRole('heading', { name: 'Campaign: demo-1' })).toBeVisible();

@@ -1,0 +1,7 @@
+[
+  { "ParameterKey": "EnvironmentName", "ParameterValue": "dev" },
+  { "ParameterKey": "AllowedOrigins", "ParameterValue": "http://localhost:5173" },
+  { "ParameterKey": "CallbackUrls", "ParameterValue": "http://localhost:5173/staff" },
+  { "ParameterKey": "LogoutUrls", "ParameterValue": "http://localhost:5173/staff" },
+  { "ParameterKey": "CognitoDomainPrefix", "ParameterValue": "poshanpass-dev-auth" }
+]
