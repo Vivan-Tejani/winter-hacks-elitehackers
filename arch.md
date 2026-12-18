@@ -224,6 +224,7 @@ One table, `poshanpass-<env>`. Records that are read or written together sit clo
 | | `PASS#<codeDigest>` | One student's pass |
 | | `REQUEST#<key>` | Pickup request, for safe retries |
 | | `AUDIT#<time>#<id>` | Who did what, and when |
+| `OCR_JOB#<attemptId>` | `REF` | Finds the notice for a finished Textract job |
 | `STAFF#<sub>` | `PROFILE` | Role, district, school, pickup site |
 | | `RATE#<minute>` | Pickup attempts, expires automatically |
 | `POLICY#<jurisdiction>` | `VERSION#<n>` | Grain and cost rates |

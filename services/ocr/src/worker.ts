@@ -73,18 +73,6 @@ export class AwsTextractPageReader implements TextractPageReader {
   }
 }
 
-export function parseJobTag(jobTag: string): {
-  schoolId: string;
-  noticeId: string;
-  attemptId: string;
-} | null {
-  const parts = jobTag.split('|');
-  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) {
-    return null;
-  }
-  return { schoolId: parts[0], noticeId: parts[1], attemptId: parts[2] };
-}
-
 export class DynamoNoticeOcrStore implements NoticeOcrStore {
   private readonly doc: DynamoDBDocumentClient;
 
@@ -98,15 +86,24 @@ export class DynamoNoticeOcrStore implements NoticeOcrStore {
   }
 
   async getAttemptByTag(jobTag: string) {
-    const parsed = parseJobTag(jobTag);
-    if (!parsed) {
+    // The tag is the attempt ID; a saved reference says which notice it belongs to.
+    const ref = await this.doc.send(
+      new GetCommand({
+        TableName: this.tableName,
+        Key: { PK: `OCR_JOB#${jobTag}`, SK: 'REF' },
+        ConsistentRead: true,
+      }),
+    );
+    if (!ref.Item) {
       return null;
     }
+    const schoolId = String(ref.Item['schoolId']);
+    const noticeId = String(ref.Item['noticeId']);
     const [noticeRes, attemptRes] = await Promise.all([
       this.doc.send(
         new GetCommand({
           TableName: this.tableName,
-          Key: { PK: `SCHOOL#${parsed.schoolId}`, SK: `NOTICE#${parsed.noticeId}` },
+          Key: { PK: `SCHOOL#${schoolId}`, SK: `NOTICE#${noticeId}` },
           ConsistentRead: true,
         }),
       ),
@@ -114,8 +111,8 @@ export class DynamoNoticeOcrStore implements NoticeOcrStore {
         new GetCommand({
           TableName: this.tableName,
           Key: {
-            PK: `SCHOOL#${parsed.schoolId}`,
-            SK: `OCR_ATTEMPT#${parsed.noticeId}#${parsed.attemptId}`,
+            PK: `SCHOOL#${schoolId}`,
+            SK: `OCR_ATTEMPT#${noticeId}#${jobTag}`,
           },
           ConsistentRead: true,
         }),

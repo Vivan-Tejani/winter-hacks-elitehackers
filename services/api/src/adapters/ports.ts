@@ -28,8 +28,7 @@ export interface TextractStarterPort {
   startTextDetection(params: {
     key: string;
     versionId: string;
-    clientRequestToken: string;
-    jobTag: string;
+    attempt: { schoolId: string; noticeId: string; attemptId: string };
   }): Promise<{ jobId: string }>;
 }
 

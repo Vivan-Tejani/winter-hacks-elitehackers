@@ -113,7 +113,7 @@ describe('Phase 4 OCR extraction and SQS worker', () => {
 
     const store: NoticeOcrStore = {
       async getAttemptByTag(tag) {
-        if (tag !== 'school-demo-01|notice-1|att-1') return null;
+        if (tag !== 'att-1') return null;
         return { attempt, noticeStatus, currentAttemptId };
       },
       async saveOcrResult(params) {
@@ -152,7 +152,7 @@ describe('Phase 4 OCR extraction and SQS worker', () => {
     const snsEvent = makeSqsEvent({
       JobId: 'tx-job-1',
       Status: 'SUCCEEDED',
-      JobTag: 'school-demo-01|notice-1|att-1',
+      JobTag: 'att-1',
     });
 
     const res1 = await handler(snsEvent);
@@ -176,7 +176,7 @@ describe('Phase 4 OCR extraction and SQS worker', () => {
       makeSqsEvent({
         JobId: 'tx-job-2',
         Status: 'SUCCEEDED',
-        JobTag: 'school-demo-01|notice-1|att-1',
+        JobTag: 'att-1',
       }),
     );
     expect(resLate.batchItemFailures).toEqual([]);
@@ -190,7 +190,7 @@ describe('Phase 4 OCR extraction and SQS worker', () => {
       makeSqsEvent({
         JobId: 'tx-job-fail',
         Status: 'FAILED',
-        JobTag: 'school-demo-01|notice-1|att-1',
+        JobTag: 'att-1',
       }),
     );
     expect(resFail.batchItemFailures).toEqual([]);

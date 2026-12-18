@@ -101,8 +101,7 @@ export class AwsTextractStarter implements TextractStarterPort {
   async startTextDetection(params: {
     key: string;
     versionId: string;
-    clientRequestToken: string;
-    jobTag: string;
+    attempt: { schoolId: string; noticeId: string; attemptId: string };
   }): Promise<{ jobId: string }> {
     const res = await this.textract.send(
       new StartDocumentTextDetectionCommand({
@@ -113,8 +112,9 @@ export class AwsTextractStarter implements TextractStarterPort {
             Version: params.versionId,
           },
         },
-        ClientRequestToken: params.clientRequestToken,
-        JobTag: params.jobTag,
+        // Textract allows 64 characters from [a-zA-Z0-9_.:-] here, so only the attempt ID fits.
+        ClientRequestToken: params.attempt.attemptId,
+        JobTag: params.attempt.attemptId,
         NotificationChannel: {
           RoleArn: this.roleArn,
           SNSTopicArn: this.snsTopicArn,

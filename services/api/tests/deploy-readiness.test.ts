@@ -1,6 +1,9 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import type { TextractClient } from '@aws-sdk/client-textract';
 import type { Campaign } from '@poshanpass/domain';
+import { DynamoNoticeOcrStore } from '@poshanpass/ocr';
 import { describe, expect, it, vi } from 'vitest';
+import { AwsTextractStarter } from '../src/adapters/awsAdapters.js';
 import { DynamoPoshanPassRepository } from '../src/repos/dynamoRepo.js';
 import { MemoryPoshanPassRepository } from '../src/repos/memoryRepo.js';
 import { seedFixturesIntoRepository } from '../src/seed.js';
@@ -72,6 +75,66 @@ describe('cancelling while a pickup is being recorded', () => {
     await expect(repo.transitionCampaignWithAudit(cancelParams)).rejects.toMatchObject({
       code: 'STALE_VERSION',
     });
+  });
+});
+
+describe('starting a live Textract job', () => {
+  const ids = {
+    schoolId: 'school-demo-01',
+    noticeId: 'notice-3f2504e0-4f89-41d3-9a0c-0305e82c3301',
+    attemptId: 'att-9b2d7c1e-5a64-4c1b-8f1e-7d3a2b6c4e10',
+  };
+
+  it('sends a job tag and request token within the limits AWS enforces', async () => {
+    const send = vi.fn().mockResolvedValue({ JobId: 'job-1' });
+    const starter = new AwsTextractStarter('bucket', 'topic', 'role', {
+      send,
+    } as unknown as TextractClient);
+    await starter.startTextDetection({ key: 'k', versionId: 'v', attempt: ids });
+
+    const { JobTag, ClientRequestToken } = send.mock.calls[0]![0].input;
+    expect(JobTag).toMatch(/^[a-zA-Z0-9_.:-]{1,64}$/);
+    expect(ClientRequestToken).toMatch(/^[a-zA-Z0-9_-]{1,64}$/);
+  });
+
+  it('finds the notice again from the tag alone', async () => {
+    const table = new Map<string, Record<string, unknown>>();
+    const key = (k: { PK: string; SK: string }) => `${k.PK}/${k.SK}`;
+    const send = vi.fn(async ({ input }) => {
+      if (input.Key) return { Item: table.get(key(input.Key)) };
+      for (const { Put } of input.TransactItems) table.set(key(Put.Item), Put.Item);
+      return {};
+    });
+    const client = new DynamoDBClient({ region: 'ap-south-1' });
+    const repo = new DynamoPoshanPassRepository('table', client);
+    const store = new DynamoNoticeOcrStore('table', client);
+    for (const target of [repo, store]) {
+      (target as unknown as { doc: { send: typeof send } }).doc = { send };
+    }
+
+    await repo.saveNoticeAndAttempt(
+      {
+        noticeId: ids.noticeId,
+        schoolId: ids.schoolId,
+        fileId: 'file-1',
+        s3VersionId: 'v',
+        status: 'PENDING_OCR',
+        issuer: 'Pending review',
+        orderReference: 'Pending review',
+        confirmedDates: [],
+        coveredBands: [],
+        updatedAt: '2026-12-18T00:00:00Z',
+        currentAttemptId: ids.attemptId,
+      },
+      { ...ids, status: 'PENDING', updatedAt: '2026-12-18T00:00:00Z' },
+    );
+
+    expect(await store.getAttemptByTag(ids.attemptId)).toMatchObject({
+      attempt: ids,
+      noticeStatus: 'PENDING_OCR',
+      currentAttemptId: ids.attemptId,
+    });
+    expect(await store.getAttemptByTag('someone-elses-job')).toBeNull();
   });
 });
 

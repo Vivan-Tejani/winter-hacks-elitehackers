@@ -230,6 +230,17 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
           },
         },
       });
+      items.push({
+        Put: {
+          TableName: this.tableName,
+          Item: {
+            ...Keys.ocrJobTag(attempt.attemptId),
+            entityType: 'OCR_JOB_REF',
+            schoolId: attempt.schoolId,
+            noticeId: attempt.noticeId,
+          },
+        },
+      });
     }
 
     await this.doc.send(new TransactWriteCommand({ TransactItems: items }));

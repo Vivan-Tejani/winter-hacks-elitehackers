@@ -364,8 +364,7 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
           const { jobId } = await deps.textractStarter.startTextDetection({
             key: file.s3Key,
             versionId: file.s3VersionId,
-            clientRequestToken: attemptId,
-            jobTag: `${auth.staff.schoolId}|${noticeId}|${attemptId}`,
+            attempt: { schoolId: auth.staff.schoolId, noticeId, attemptId },
           });
           const latestAttempt = await deps.repo.getOcrAttempt(auth.staff.schoolId, noticeId, attemptId);
           if (latestAttempt && latestAttempt.status === 'PENDING' && !latestAttempt.jobId) {

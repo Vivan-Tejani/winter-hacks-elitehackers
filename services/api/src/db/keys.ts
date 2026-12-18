@@ -22,6 +22,11 @@ export const Keys = {
     PK: `SCHOOL#${schoolId}`,
     SK: `OCR_ATTEMPT#${noticeId}#${attemptId}`,
   }),
+  /** Finds an attempt from a Textract JobTag, which is too short to carry the full key. */
+  ocrJobTag: (attemptId: string) => ({
+    PK: `OCR_JOB#${attemptId}`,
+    SK: 'REF',
+  }),
   approvalOrder: (schoolId: string, approvalId: string) => ({
     PK: `SCHOOL#${schoolId}`,
     SK: `APPROVAL#${approvalId}`,

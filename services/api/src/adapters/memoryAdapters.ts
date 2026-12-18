@@ -78,28 +78,21 @@ export class MemoryTextractStarter implements TextractStarterPort {
   async startTextDetection(params: {
     key: string;
     versionId: string;
-    clientRequestToken: string;
-    jobTag: string;
+    attempt: { schoolId: string; noticeId: string; attemptId: string };
   }): Promise<{ jobId: string }> {
     const jobId = `local-tx-${randomUUID().slice(0, 8)}`;
 
     if (this.repo && this.storage) {
-      const parts = params.jobTag.split('|');
-      const [schoolId, noticeId, attemptId] = parts;
-      if (schoolId && noticeId && attemptId) {
-        const obj = await this.storage.inspectAndPinObject({ key: params.key }).catch(() => null);
-        const rawText = obj ? Buffer.from(obj.bytes).toString('utf8') : '';
-        const suggestions = extractNoticeSuggestions(rawText.split('\n'));
-        await this.repo.applyOcrResult({
-          schoolId,
-          noticeId,
-          attemptId,
-          jobId,
-          status: 'SUCCEEDED',
-          suggestions,
-          nowUtc: new Date().toISOString(),
-        });
-      }
+      const obj = await this.storage.inspectAndPinObject({ key: params.key }).catch(() => null);
+      const rawText = obj ? Buffer.from(obj.bytes).toString('utf8') : '';
+      const suggestions = extractNoticeSuggestions(rawText.split('\n'));
+      await this.repo.applyOcrResult({
+        ...params.attempt,
+        jobId,
+        status: 'SUCCEEDED',
+        suggestions,
+        nowUtc: new Date().toISOString(),
+      });
     }
 
     return { jobId };
