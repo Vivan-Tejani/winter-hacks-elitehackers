@@ -5,6 +5,17 @@ Description: >
   Deploy separate stacks for dev and demo in ap-south-1.
 
 Parameters:
+  ReminderSchools:
+    Type: CommaDelimitedList
+    Default: school-demo-01
+  EscalationDays:
+    Type: Number
+    Default: 3
+    MinValue: 1
+  UrgentDays:
+    Type: Number
+    Default: 7
+    MinValue: 2
   EnvironmentName:
     Type: String
     Default: dev
@@ -47,6 +58,8 @@ Globals:
       Variables:
         ENVIRONMENT: !Ref EnvironmentName
         TZ: Asia/Kolkata
+        ESCALATION_DAYS: !Ref EscalationDays
+        URGENT_DAYS: !Ref UrgentDays
         TABLE_NAME: !Ref PoshanPassTable
         DOCUMENTS_BUCKET: !Ref DocumentsBucket
         AUDIO_BUCKET: !Ref AudioBucket
@@ -427,6 +440,43 @@ Resources:
   # ---------------------------------------------------------------------------
   # Least-privilege Lambda functions & 14-day CloudWatch log groups
   # ---------------------------------------------------------------------------
+  ReminderFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      SkipBuild: true
+    Properties:
+      CodeUri: ../build/lambda/reminders
+      Handler: index.handler
+      Timeout: 300
+      Environment:
+        Variables:
+          REMINDER_SCHOOLS: !Join [',', !Ref ReminderSchools]
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref PoshanPassTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:PutItem
+                - dynamodb:ConditionCheckItem
+              Resource: !GetAtt PoshanPassTable.Arn
+      Events:
+        DailyReminders:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub 'poshanpass-${EnvironmentName}-daily-reminders'
+            ScheduleExpression: 'cron(0 8 * * ? *)'
+            ScheduleExpressionTimezone: Asia/Kolkata
+            FlexibleTimeWindow:
+              Mode: 'OFF'
+            RetryPolicy:
+              MaximumRetryAttempts: 3
+  ReminderLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${ReminderFunction}'
+      RetentionInDays: 14
+
   StaffApiFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -442,7 +492,6 @@ Resources:
                 - s3:GetObject
                 - s3:GetObjectVersion
                 - s3:PutObject
-                - s3:HeadObject
               Resource: !Sub '${DocumentsBucket.Arn}/*'
             - Effect: Allow
               Action:
@@ -477,6 +526,42 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /v1/schools/{id}/campaigns
             Method: GET
+        Notifications:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/notifications
+            Method: GET
+        RecoveryList:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/recoveries
+            Method: GET
+        RecoveryAction:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/recoveries
+            Method: POST
+        SchoolFollowUpsGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/schools/{id}/follow-ups
+            Method: GET
+        SchoolFollowUpDetailGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/schools/{id}/follow-ups/{studentId}
+            Method: GET
+        SchoolFollowUpAction:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/schools/{id}/follow-ups/{studentId}/actions
+            Method: POST
         SchoolRosterGet:
           Type: HttpApi
           Properties:
@@ -614,7 +699,6 @@ Resources:
               Action:
                 - s3:GetObject
                 - s3:PutObject
-                - s3:HeadObject
               Resource: !Sub '${AudioBucket.Arn}/*'
             - Effect: Allow
               Action:

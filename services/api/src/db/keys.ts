@@ -6,6 +6,18 @@ export const Keys = {
     PK: `STAFF#${cognitoSub}`,
     SK: 'PROFILE',
   }),
+  intervention: (schoolId: string, type: 'ALERT' | 'RECOVERY' | 'RECOVERY_EVENT', id = '') => ({
+    PK: 'SCHOOL#' + schoolId, SK: type + '#' + id,
+  }),
+  review: (schoolId: string, studentId: string) => ({
+    PK: 'SCHOOL#' + schoolId,
+    SK: 'FOLLOWUP#' + encodeURIComponent(studentId),
+  }),
+  reviewEvent: (schoolId: string, studentId: string, version?: number) => ({
+    PK: 'SCHOOL#' + schoolId,
+    SK: 'FOLLOWUP_EVENT#' + encodeURIComponent(studentId) + '#' +
+      (version === undefined ? '' : String(version).padStart(16, '0')),
+  }),
   schoolProfile: (schoolId: string) => ({
     PK: `SCHOOL#${schoolId}`,
     SK: 'PROFILE',

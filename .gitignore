@@ -10,3 +10,6 @@ test-results/
 .env.*.local
 *.tsbuildinfo
 .DS_Store
+.vevn
+https:/
+.gitignore

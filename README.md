@@ -58,10 +58,36 @@ TABLE_NAME=poshanpass-dev COORDINATOR_SUB=<sub> APPROVER_SUB=<sub> OPERATOR_SUB=
 Pages:
 - `http://localhost:5173/` — Landing page
 - `http://localhost:5173/staff` — Role choice and campaign list
+- `http://localhost:5173/staff/follow-ups` — Coordinator follow-up queue and activity history
+- `http://localhost:5173/staff/notifications` — Coordinator reminders or district totals
+- `http://localhost:5173/staff/recoveries` — Recovery orders, approval, passes and receipts
 - `http://localhost:5173/staff/notices/new` — Upload and check a closure notice
 - `http://localhost:5173/staff/campaigns/:id` — Campaign review, publishing and report (`new` plans a campaign)
 - `http://localhost:5173/staff/campaigns/:id/pickup` — Pickup counter
 - `http://localhost:5173/pass` — Family pass (`/pass#<token>`)
+
+### Try a missed pickup review
+
+Sign in as Coordinator, choose **View students**, expand **BV-01** and select **Start follow-up**. Record a simulated contact attempt and the next check date in India. Choose **Complete review** and an outcome to move the student to **Reviewed**. The demo queue drops from three students to two. Collections stay at 120 of 124. A newly closed campaign with another missed pickup brings the student back to the queue.
+
+Follow-up actions record staff work only. They do not send messages, issue passes or record handovers. Approvers see counts only. Local history survives a page reload and resets on API restart. The DynamoDB adapter uses the existing school partition. A fresh AWS seed may have no closed campaigns.
+
+### Reminders and district monitoring
+
+Open **Notifications** on Campaigns. Select **Open review** for a student. Each unstarted case is due on the first outstanding campaign's official closure date in India. Starting a review sets the initial check to today. Later actions supply the next check date. A new missed window reopens a reviewed case. Closing a review clears its active reminder and preserves prior activity.
+
+The live inbox recalculates on refresh. The reminder job records a daily history at 8 am IST and skips identical retries. The local API also runs a check at startup. External delivery is a message preview only. Approvers see totals for their own school and any additional same-district school IDs explicitly listed in their staff assignment's `monitorSchoolIds`. This grants no student history, document or recovery access at those extra schools. Operators have no reminder access.
+
+The SAM parameters `ReminderSchools` (comma-separated IDs, default `school-demo-01`), `EscalationDays` (3) and `UrgentDays` (7) configure the scheduled Lambda and dashboard. Use positive whole days with urgency above escalation. Urgent cases are included in the escalated count. Ensure the configured schools exist in the target stack. The prototype reads school history on demand. Test capacity before expanding to large districts.
+
+### Try a separate recovery handover
+
+1. As Coordinator, complete a review for BV-02. Under **Reviewed**, expand the student and request recovery for the 500 g missed window. Use the synthetic recovery order or upload a separate supporting document. Set the proposed hours in IST. The demo defaults to the current minute through one hour later.
+2. Open **View recoveries**. Sign out and sign in as Approver, preview the order and check its scope, location, quantities and dates. Decline with a reason or confirm verification and approve. This is human verification in a synthetic prototype. A file upload alone does not authorise distribution.
+3. Switch back to Coordinator and choose **Prepare family pass** and **Open family pass**. Treat the signed link as private. It uses the existing bilingual and audio flow. Keep the pass open for the demo.
+4. As Operator, match the recovery reference at the assigned site. Check the code and student reference. Confirm only when the family is present and the grain is ready. Wait for a new receipt before releasing grain. If the connection fails, retry confirmation using the same form. Never repeat the physical handover for a replayed receipt.
+
+Each student and original campaign pair can have one successful recovery. A declined or expired request needs a fresh approval. The original allocation determines the grain quantity. Recovery has its own receipt, separate totals and versioned audit trail. The original report, entitlement calculation and collection count stay unchanged. The prototype neither transfers money nor verifies external orders against a government system.
 
 Run the Playwright workflow and accessibility checks (serves the built app on port `4173`; install Chromium once if needed):
 

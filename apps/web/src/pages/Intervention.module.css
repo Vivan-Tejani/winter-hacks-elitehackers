@@ -1,0 +1,63 @@
+.tasks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: var(--space-4);
+}
+.task {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  text-decoration: none;
+}
+.task:hover h2 {
+  text-decoration: underline;
+}
+.task > :last-child {
+  grid-area: 1/2/3/3;
+  font-weight: 700;
+  font-size: 1.45rem;
+}
+.rows {
+  margin-top: var(--space-4);
+}
+.rows summary {
+  cursor: pointer;
+  text-decoration: underline;
+}
+.rows details {
+  max-width: 32rem;
+}
+.form {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  width: 100%;
+}
+.form label {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  font-weight: 600;
+}
+.form input,
+.form select {
+  min-width: 0;
+  font-weight: 400;
+}
+.pair {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+.form button {
+  justify-self: start;
+}
+.receipt {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .form button {
+    justify-self: stretch;
+  }
+}

@@ -62,6 +62,20 @@ export function formatDateSpan(dates: readonly string[]): string {
   return `${part(first, full)} – ${part(last, full)}`;
 }
 
+/** Keep every approved day visible, including gaps between school days. */
+export function formatSchoolDates(dates: readonly string[]): string {
+  const months = new Map<string, number[]>();
+  for (const date of [...dates].sort()) {
+    const month = date.slice(0, 7);
+    if (!months.has(month)) months.set(month, []);
+    months.get(month)?.push(Number(date.slice(8)));
+  }
+  const label = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  return Array.from(months, ([month, days]) =>
+    days.join(', ') + ' ' + label.format(new Date(month + '-01T00:00:00Z')),
+  ).join(' · ');
+}
+
 const CAUSE_TITLES: Record<ClosureCause, string> = {
   COLD_WAVE: 'Cold wave',
   DENSE_FOG: 'Dense fog',

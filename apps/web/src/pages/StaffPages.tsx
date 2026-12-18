@@ -12,6 +12,8 @@ import { apiFetch } from '../api/client.js';
 import { BandPicker } from '../components/BandPicker.js';
 import { CampaignSteps, StatePill } from '../components/CampaignStatus.js';
 import { FilePicker } from '../components/FilePicker.js';
+import { StaffTasks } from './NotificationsPage.js';
+import { MissedPickupSummary } from '../components/MissedPickupSummary.js';
 import { campaignTitle, formatGrams, nextStep } from '../lib/format.js';
 import { formatIst } from '../lib/ist.js';
 import { uploadDocument } from '../lib/uploadDocument.js';
@@ -28,6 +30,7 @@ interface MeResponse {
 
 interface CampaignsResponse {
   items: Campaign[];
+  nextCursor?: string | null;
 }
 
 const FINISHED = new Set(['CLOSED', 'CANCELLED']);
@@ -37,6 +40,7 @@ export function StaffHomePage() {
   const { session } = useStaffAuth();
   const [me, setMe] = useState<MeResponse | null>(null);
   const [campaigns, setCampaigns] = useState<Campaign[] | null>(null);
+  const [hasMoreCampaigns, setHasMoreCampaigns] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -60,6 +64,7 @@ export function StaffHomePage() {
         );
         if (!cancelled) {
           setCampaigns(list.items);
+          setHasMoreCampaigns(Boolean(list.nextCursor));
         }
       } catch (err) {
         if (!cancelled) {
@@ -105,12 +110,12 @@ export function StaffHomePage() {
 
       {campaigns?.length === 0 && (
         <div className={`${styles.card} ${styles.empty}`}>
-          <h2>{session?.role === 'OPERATOR' ? 'No pickups are open' : 'No campaigns yet'}</h2>
+          <h2>{session?.role === 'OPERATOR' ? 'No pickups are open for regular distribution' : 'No campaigns yet'}</h2>
           <p className={styles.muted}>
             {session?.role === 'COORDINATOR'
               ? 'School closed for the cold? Upload the closure notice to begin.'
               : session?.role === 'OPERATOR'
-                ? 'A campaign appears here once the coordinator publishes its passes.'
+                ? 'Published passes appear here. Check recovery pickups separately below.'
                 : 'A campaign appears here once the school coordinator creates it.'}
           </p>
         </div>
@@ -118,6 +123,9 @@ export function StaffHomePage() {
 
       {campaigns?.some((c) => c.issuedCount > 0) && session?.role !== 'OPERATOR' && (
         <section className={styles.card} aria-label="Totals so far">
+          {hasMoreCampaigns && (
+            <p className={styles.muted}>Totals for the {campaigns.length} campaigns shown here.</p>
+          )}
           <dl className={styles.facts}>
             <div>
               <dt>Foodgrain handed over</dt>
@@ -144,8 +152,14 @@ export function StaffHomePage() {
         </section>
       )}
 
-      {session?.role !== 'OPERATOR' && past.length > 0 && active.length === 0 && (
-        <p className={styles.muted}>Nothing in progress.</p>
+      {session && me && session.role !== 'OPERATOR' && me.staff.role === session.role && (
+        <MissedPickupSummary session={session} schoolId={me.staff.schoolId} />
+      )}
+
+      {session && me && session.role === me.staff.role && <StaffTasks session={session} />}
+
+      {session?.role !== 'OPERATOR' && past.length > 0 && active.length === 0 && !hasMoreCampaigns && (
+        <p className={styles.muted}>No active campaigns.</p>
       )}
 
       {active.map((camp) => {
@@ -189,7 +203,7 @@ export function StaffHomePage() {
                   </Link>
                 </h3>
                 <p className={styles.muted}>
-                  {camp.collectedCount} of {camp.issuedCount} families,{' '}
+                  {camp.collectedCount} of {camp.issuedCount} passes collected,{' '}
                   {formatGrams(camp.collectedGrainGrams)} handed over
                 </p>
               </div>

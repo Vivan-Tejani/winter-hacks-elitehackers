@@ -10,6 +10,7 @@ import {
 import { MemoryPoshanPassRepository } from './repos/memoryRepo.js';
 import { createFamilyHttpHandler, createStaffHttpHandler } from './routes/router.js';
 import { SAMPLE_SCHOOL_DIR, seedFixturesIntoRepository } from './seed.js';
+import { runReminders } from './reports/reminders.js';
 import { seedPastCampaigns } from './seedPastCampaigns.js';
 
 const ALLOWED_LOCAL_ORIGINS = new Set([
@@ -163,6 +164,18 @@ export async function createLocalDevServer() {
     res.end(result.body ?? '');
   });
 
+  // The local demo catches up once at startup and then runs at 08:00 IST.
+  let timer: ReturnType<typeof setTimeout>;
+  const tick = () => {
+    const day = 86_400_000;
+    const untilNext = day - ((Date.now() + day - 150 * 60_000) % day);
+    timer = setTimeout(tick, untilNext);
+    timer.unref();
+    void runReminders(repo, ['school-demo-01'], Date.now()).catch(() =>
+      console.warn('Local reminder run failed.'));
+  };
+  server.once('listening', tick);
+  server.once('close', () => clearTimeout(timer));
   return { server, repo, storage };
 }
 

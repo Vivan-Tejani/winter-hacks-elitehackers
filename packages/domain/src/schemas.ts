@@ -28,6 +28,7 @@ export const StaffAssignmentSchema = z.object({
   districtId: z.string().min(1),
   schoolId: z.string().min(1),
   pickupSiteId: z.string().min(1).optional(),
+  monitorSchoolIds: z.array(z.string().min(1)).optional(),
   displayRoleLabel: z.string().min(1),
   active: z.boolean(),
 });

@@ -76,6 +76,34 @@
   background-color: rgb(255 255 255 / 14%);
 }
 
+.coordinatorNav {
+  composes: nav;
+}
+
+@media (max-width: 760px) {
+  .header .coordinatorNav {
+    flex: 1 0 100%;
+    margin-inline: calc(-1 * var(--space-1));
+    justify-content: space-between;
+  }
+
+  .coordinatorNav .navLink {
+    padding-inline: var(--space-1);
+    font-size: 0.95rem;
+  }
+}
+
+@media (max-width: 373px) {
+  .header .coordinatorNav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .coordinatorNav .navLink {
+    text-align: left;
+  }
+}
+
 .roleTag {
   padding: 0.1rem var(--space-3) 0;
   border-radius: 999px;

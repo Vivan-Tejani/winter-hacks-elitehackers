@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
 import { z } from 'zod';
 import {
+  ReviewActionSchema,
+  RecoveryActionSchema,
   assertExpectedVersion,
   assertStaffAuthorized,
   calculateCampaignAllocation,
@@ -37,6 +39,9 @@ import { composeFamilyMessages, formatGroupedCode, TEMPLATE_VERSION } from '../f
 import { MAX_UPLOAD_BYTES, validateUploadedDocument } from '../files/validator.js';
 import { buildConsistentCampaignReport, formatReportCsv } from '../reports/reconcile.js';
 import type { PoshanPassRepository, StoredFileRecord, StoredNoticeRecord } from '../repos/types.js';
+import { getInbox } from '../reports/reminders.js';
+import { recoveries, recoveryFamilyPass } from './recoveries.js';
+import { getFollowUps, saveFollowUp } from './followUps.js';
 
 export function jsonResponse(
   statusCode: number,
@@ -107,7 +112,7 @@ function parseJsonBody<T>(event: APIGatewayProxyEventV2, schema: z.ZodType<T>): 
 }
 
 const CreateFileSchema = z.object({
-  purpose: z.enum(['CLOSURE_NOTICE', 'APPROVAL_ORDER']),
+  purpose: z.enum(['CLOSURE_NOTICE', 'APPROVAL_ORDER', 'RECOVERY_ORDER']),
   contentType: z.enum(['application/pdf', 'image/jpeg', 'image/png']),
 });
 
@@ -180,6 +185,9 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
     const requestId = event.requestContext.requestId || 'local-req';
     const { method, path } = getMethodAndPath(event);
     const authOpts = deps.localAuthMode !== undefined ? { localAuthMode: deps.localAuthMode } : {};
+    const followUps = /^\/v1\/schools\/([^/]*)\/follow-ups(?:\/([^/]*))?$/.exec(path);
+    const actionPath = /^\/v1\/schools\/([^/]+)\/follow-ups\/([^/]+)\/actions$/.exec(path);
+    const followUpHeaders = followUps || actionPath || path === '/v1/notifications' || path === '/v1/recoveries' ? { 'cache-control': 'no-store' } : undefined;
 
     try {
       if (method === 'GET' && path === '/v1/health') {
@@ -195,6 +203,47 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
         const auth = await authenticateStaffRequest(event, deps.repo, authOpts);
         const school = await deps.repo.getSchool(auth.staff.schoolId);
         return jsonResponse(200, { staff: auth.staff, school });
+      }
+
+      if (method === 'GET' && path === '/v1/notifications') {
+        const { staff } = await authenticateStaffRequest(event, deps.repo, authOpts);
+        return jsonResponse(200, await getInbox(deps.repo, staff, Date.parse(nowIso())), followUpHeaders);
+      }
+
+      if ((method === 'GET' || method === 'POST') && path === '/v1/recoveries') {
+        const { staff } = await authenticateStaffRequest(event, deps.repo, authOpts);
+        const input = method === 'POST' ? parseJsonBody(event, RecoveryActionSchema) : undefined;
+        const result = await recoveries(deps.repo, staff, Date.parse(nowIso()), deps.tokenSecret, input,
+          event.headers['idempotency-key'] ?? event.headers['Idempotency-Key']);
+        return jsonResponse(200, result, followUpHeaders);
+      }
+
+      if (method === 'POST' && actionPath) {
+        const { staff } = await authenticateStaffRequest(event, deps.repo, authOpts);
+        if (event.rawQueryString || Object.keys(event.queryStringParameters ?? {}).length) {
+          throw new DomainError('VALIDATION_ERROR', 'Unsupported follow-up query.');
+        }
+        const result = await saveFollowUp({
+          repo: deps.repo, staff, nowMs: Date.parse(nowIso()),
+          schoolId: safeDecodePathParam(actionPath[1]!),
+          studentId: safeDecodePathParam(actionPath[2]!),
+          input: parseJsonBody(event, ReviewActionSchema),
+          key: event.headers['idempotency-key'] ?? event.headers['Idempotency-Key'],
+        });
+        return jsonResponse(200, result, followUpHeaders);
+      }
+
+      if (method === 'GET' && followUps) {
+        const { staff } = await authenticateStaffRequest(event, deps.repo, authOpts);
+        const result = await getFollowUps({
+          repo: deps.repo,
+          staff,
+          event,
+          schoolId: safeDecodePathParam(followUps[1]!),
+          studentId: followUps[2] === undefined ? undefined : safeDecodePathParam(followUps[2]),
+          nowMs: Date.parse(nowIso()),
+        });
+        return jsonResponse(200, result, followUpHeaders);
       }
 
       // -----------------------------------------------------------------------
@@ -255,6 +304,12 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
           throw new DomainError('NOT_FOUND', 'File record not found.');
         }
 
+        if (existing.purpose === 'RECOVERY_ORDER') {
+          if (existing.uploadedBySub !== auth.cognitoSub) {
+            throw new DomainError('FORBIDDEN', 'Only the uploader can complete this file.');
+          }
+          if (existing.status === 'READY') return jsonResponse(200, { file: existing });
+        }
         const pinned = await deps.storage.inspectAndPinObject({ key: existing.s3Key });
         const validated = validateUploadedDocument(pinned.bytes, existing.contentType);
 
@@ -1052,7 +1107,7 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
       throw new DomainError('NOT_FOUND', `Route ${method} ${path} not found.`);
     } catch (err) {
       const mapped = toApiError(err, requestId);
-      return errorResponse(mapped.statusCode, mapped.body);
+      return errorResponse(mapped.statusCode, mapped.body, followUpHeaders);
     }
   };
 }
@@ -1165,7 +1220,8 @@ export function createFamilyHttpHandler(deps: FamilyHandlerDeps) {
           nowEpochSeconds: Math.floor(currentMs / 1000),
         });
 
-        const [campaign, pass] = await Promise.all([
+        const recovery = claims.cid.startsWith('recovery:');
+        const [campaign, pass] = recovery ? await recoveryFamilyPass(deps.repo, claims) : await Promise.all([
           deps.repo.getCampaign(claims.cid),
           deps.repo.getPassByDigest(claims.cid, claims.pid),
         ]);
@@ -1211,11 +1267,14 @@ export function createFamilyHttpHandler(deps: FamilyHandlerDeps) {
               grainGrams: pass.grainGrams,
               materialCostPaise: pass.materialCostPaise,
               band: pass.band,
+              ...(recovery ? { recoveryRef: claims.cid.split(':')[2]!.slice(0, 8).toUpperCase() } : {}),
               approvedDates: campaign.snapshot?.approvedWorkingDates ?? [],
               pickupSite: campaign.pickupSite,
               pickupWindow: campaign.pickupWindow,
               ...(pickupCode !== undefined ? { pickupCode } : {}),
-              ...(pass.receipt && status === 'COLLECTED' ? { receipt: pass.receipt } : {}),
+              ...(pass.receipt && status === 'COLLECTED' ? {
+                receipt: recovery ? { receiptId: pass.receipt.receiptId, collectedAt: pass.receipt.collectedAt, grainGrams: pass.receipt.grainGrams } : pass.receipt,
+              } : {}),
               englishText: messages.englishText,
               hindiText: messages.hindiText,
             },

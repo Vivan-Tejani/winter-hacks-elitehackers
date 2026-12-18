@@ -11,6 +11,11 @@ import {
   ApprovalOrderSchema,
   CampaignSchema,
   DomainError,
+  AlertSchema, RecoverySchema, type Alert, type Recovery,
+  ReviewEventSchema,
+  ReviewRecordSchema,
+  type ReviewEvent,
+  type ReviewRecord,
   PassRecordSchema,
   PolicyVersionSchema,
   RosterEntrySchema,
@@ -91,6 +96,139 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
         },
       }),
     );
+  }
+
+  private async schoolItems(prefix: { PK: string; SK: string }) {
+    let cursor: Record<string, unknown> | undefined;
+    const items: unknown[] = [];
+    do {
+      const page = await this.doc.send(new QueryCommand({
+        TableName: this.tableName,
+        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+        ExpressionAttributeValues: { ':pk': prefix.PK, ':prefix': prefix.SK },
+        ConsistentRead: true,
+        ExclusiveStartKey: cursor,
+      }));
+      for (const item of page.Items ?? []) items.push(item['data']);
+      cursor = page.LastEvaluatedKey;
+    } while (cursor);
+    return items;
+  }
+
+  async recordAlert(schoolId: string, alert: Alert) {
+    return this.writeIntervention(new TransactWriteCommand({ TransactItems: [
+      { ConditionCheck: {
+        TableName: this.tableName, Key: Keys.review(schoolId, alert.studentId),
+        ...(alert.reviewVersion === 0 ? { ConditionExpression: 'attribute_not_exists(PK)' } : {
+          ConditionExpression: '#d.#v = :v', ExpressionAttributeNames: { '#d': 'data', '#v': 'version' },
+          ExpressionAttributeValues: { ':v': alert.reviewVersion },
+        }),
+      }},
+      { Put: { TableName: this.tableName, ConditionExpression: 'attribute_not_exists(PK)',
+        Item: { ...Keys.intervention(schoolId, 'ALERT', alert.id), entityType: 'ALERT', data: alert },
+      }},
+    ] }));
+  }
+
+  async listAlerts(schoolId: string) {
+    const items = await this.schoolItems(Keys.intervention(schoolId, 'ALERT'));
+    return items.map(item => AlertSchema.parse(item));
+  }
+
+  async listRecoveries(schoolId: string) {
+    const items = await this.schoolItems(Keys.intervention(schoolId, 'RECOVERY'));
+    return items.map(item => RecoverySchema.parse(item));
+  }
+
+  async getRecovery(schoolId: string, id: string) {
+    const { Item } = await this.doc.send(new GetCommand({
+      TableName: this.tableName, Key: Keys.intervention(schoolId, 'RECOVERY', id), ConsistentRead: true,
+    }));
+    return Item ? RecoverySchema.parse(Item['data']) : undefined;
+  }
+
+  private async writeIntervention(command: TransactWriteCommand) {
+    try {
+      await this.doc.send(command);
+      return true;
+    } catch (error) {
+      const failure = error as {name?: string; CancellationReasons?: {Code?: string}[]};
+      if (failure.name === 'TransactionCanceledException' &&
+          failure.CancellationReasons?.some(reason => reason.Code === 'ConditionalCheckFailed')) return false;
+      throw error;
+    }
+  }
+
+  async saveRecovery(row: Recovery) {
+    const { schoolId, id, version } = row;
+    const eventId = id + '#' + String(version).padStart(16, '0');
+    return this.writeIntervention(new TransactWriteCommand({ TransactItems: [
+      { Put: { TableName: this.tableName,
+        Item: { ...Keys.intervention(schoolId, 'RECOVERY', id), entityType: 'RECOVERY', data: row },
+        ...(version === 1 ? { ConditionExpression: 'attribute_not_exists(PK)' } : {
+          ConditionExpression: '#d.#v = :v AND #d.#s <> :done',
+          ExpressionAttributeNames: { '#d': 'data', '#v': 'version', '#s': 'status' },
+          ExpressionAttributeValues: { ':v': version - 1, ':done': 'COLLECTED' },
+        }),
+      }},
+      { Put: { TableName: this.tableName, ConditionExpression: 'attribute_not_exists(PK)',
+        Item: { ...Keys.intervention(schoolId, 'RECOVERY_EVENT', eventId), entityType: 'RECOVERY_EVENT', data: row },
+      }},
+    ] }));
+  }
+
+  async listReviews(schoolId: string) {
+    const items = await this.schoolItems(Keys.review(schoolId, ''));
+    return items.map(item => ReviewRecordSchema.parse(item));
+  }
+
+  async listReviewEvents(schoolId: string, studentId: string) {
+    const items = await this.schoolItems(Keys.reviewEvent(schoolId, studentId));
+    return items.map(item => ReviewEventSchema.parse(item));
+  }
+
+  async getReview(schoolId: string, studentId: string) {
+    const { Item } = await this.doc.send(new GetCommand({
+      TableName: this.tableName, Key: Keys.review(schoolId, studentId), ConsistentRead: true,
+    }));
+    return Item ? ReviewRecordSchema.parse(Item['data']) : undefined;
+  }
+
+  async getReviewEvent(schoolId: string, studentId: string, version: number) {
+    const { Item } = await this.doc.send(new GetCommand({
+      TableName: this.tableName, Key: Keys.reviewEvent(schoolId, studentId, version), ConsistentRead: true,
+    }));
+    return Item ? ReviewEventSchema.parse(Item['data']) : undefined;
+  }
+
+  async saveReview(schoolId: string, record: ReviewRecord, event: ReviewEvent) {
+    const { studentId, version } = record;
+    try {
+      await this.doc.send(new TransactWriteCommand({
+        TransactItems: [
+          { Put: {
+            TableName: this.tableName,
+            Item: { ...Keys.review(schoolId, studentId), entityType: 'FOLLOWUP', data: record },
+            ...(version === 1 ? { ConditionExpression: 'attribute_not_exists(PK)' } : {
+              ConditionExpression: '#data.#version = :expected',
+              ExpressionAttributeNames: { '#data': 'data', '#version': 'version' },
+              ExpressionAttributeValues: { ':expected': version - 1 },
+            }),
+          } },
+          { Put: {
+            TableName: this.tableName,
+            Item: { ...Keys.reviewEvent(schoolId, studentId, version), entityType: 'FOLLOWUP_EVENT', data: event },
+            ConditionExpression: 'attribute_not_exists(PK)',
+          } },
+        ],
+      }));
+      return true;
+    } catch (error) {
+      const failure = error as {name?: string; CancellationReasons?: {Code?: string}[]};
+      if (failure.name === 'TransactionCanceledException' &&
+          failure.CancellationReasons?.some(reason => reason.Code === 'ConditionalCheckFailed')) return false;
+      throw error;
+    }
   }
 
   async getSchool(schoolId: string): Promise<School | null> {
@@ -195,6 +333,11 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
     await this.doc.send(
       new PutCommand({
         TableName: this.tableName,
+        ...(file.purpose === 'RECOVERY_ORDER' ? {
+          ConditionExpression: '#data.#status = :uploading',
+          ExpressionAttributeNames: { '#data': 'data', '#status': 'status' },
+          ExpressionAttributeValues: { ':uploading': 'UPLOADING' },
+        } : {}),
         Item: {
           ...Keys.file(file.schoolId, file.fileId),
           entityType: 'FILE',

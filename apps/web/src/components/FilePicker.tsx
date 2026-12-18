@@ -49,7 +49,7 @@ export function FilePicker({
       <p className={styles.hint}>
         No document handy?{' '}
         <button type="button" className={styles.linkButton} onClick={pickSample}>
-          Use the sample {purpose === 'CLOSURE_NOTICE' ? 'notice' : 'order'}
+          Use the sample {purpose === 'CLOSURE_NOTICE' ? 'notice' : purpose === 'RECOVERY_ORDER' ? 'recovery order' : 'order'}
         </button>
       </p>
       {error && (
