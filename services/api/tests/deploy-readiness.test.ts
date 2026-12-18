@@ -2,10 +2,13 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import type { TextractClient } from '@aws-sdk/client-textract';
 import type { Campaign } from '@poshanpass/domain';
 import { DynamoNoticeOcrStore } from '@poshanpass/ocr';
+import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { describe, expect, it, vi } from 'vitest';
 import { AwsTextractStarter } from '../src/adapters/awsAdapters.js';
 import { DynamoPoshanPassRepository } from '../src/repos/dynamoRepo.js';
 import { MemoryPoshanPassRepository } from '../src/repos/memoryRepo.js';
+import type { StoredFileRecord } from '../src/repos/types.js';
+import { createStaffHttpHandler } from '../src/routes/router.js';
 import { seedFixturesIntoRepository } from '../src/seed.js';
 
 const published: Campaign = {
@@ -135,6 +138,55 @@ describe('starting a live Textract job', () => {
       currentAttemptId: ids.attemptId,
     });
     expect(await store.getAttemptByTag('someone-elses-job')).toBeNull();
+  });
+});
+
+describe('when Textract refuses to start', () => {
+  it('logs the reason and lets the coordinator type the details', async () => {
+    const repo = new MemoryPoshanPassRepository();
+    await seedFixturesIntoRepository(repo);
+    await repo.createFile({
+      fileId: 'file-1',
+      schoolId: 'school-demo-01',
+      purpose: 'CLOSURE_NOTICE',
+      contentType: 'application/pdf',
+      s3Key: 'k',
+      s3VersionId: 'v',
+      status: 'READY',
+      createdAt: '2026-12-18T00:00:00Z',
+    } as StoredFileRecord);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const handler = createStaffHttpHandler({
+      repo,
+      localAuthMode: true,
+      textractStarter: {
+        async startTextDetection() {
+          throw Object.assign(new Error('Not subscribed'), {
+            name: 'SubscriptionRequiredException',
+            $metadata: {},
+          });
+        },
+      },
+    });
+
+    const res = await handler({
+      rawPath: '/v1/notices',
+      headers: { authorization: 'Bearer dev:demo-sub-coordinator-01' },
+      requestContext: { requestId: 'req-1', http: { method: 'POST' } },
+      body: JSON.stringify({ fileId: 'file-1' }),
+      isBase64Encoded: false,
+    } as unknown as APIGatewayProxyEventV2);
+
+    expect(res.statusCode).toBe(202);
+    expect(JSON.parse(res.body!)).toMatchObject({
+      notice: { status: 'OCR_FAILED' },
+      attempt: { status: 'FAILED', errorCode: 'TEXTRACT_NOT_STARTED:SubscriptionRequiredException' },
+    });
+    expect(logged).toHaveBeenCalledWith(
+      'Textract did not start',
+      expect.objectContaining({ requestId: 'req-1', message: 'Not subscribed' }),
+    );
+    logged.mockRestore();
   });
 });
 

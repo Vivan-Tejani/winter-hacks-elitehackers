@@ -168,6 +168,22 @@ function normalizeAndValidatePickupCode(rawCode: string): string {
   return cleaned;
 }
 
+/**
+ * Unexpected errors reach the caller as a generic message, so the real one goes to CloudWatch.
+ * Only AWS error messages are logged in full; others could quote request data.
+ */
+function logUnexpectedError(context: string, requestId: string, err: unknown): string {
+  const { name = 'Error', message, stack, $metadata } = (err ?? {}) as Error & {
+    $metadata?: unknown;
+  };
+  console.error(context, {
+    requestId,
+    errorName: name,
+    ...($metadata ? { message } : { at: stack?.split('\n').find((l) => /^\s+at /.test(l))?.trim() }),
+  });
+  return name;
+}
+
 const OPERATOR_RATE_LIMIT_PER_MINUTE = 30;
 
 /**
@@ -361,13 +377,27 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
         await deps.repo.saveNoticeAndAttempt(notice, attempt);
 
         if (deps.textractStarter) {
-          const { jobId } = await deps.textractStarter.startTextDetection({
-            key: file.s3Key,
-            versionId: file.s3VersionId,
-            attempt: { schoolId: auth.staff.schoolId, noticeId, attemptId },
-          });
+          const ref = { schoolId: auth.staff.schoolId, noticeId, attemptId };
+          let jobId: string | undefined;
+          try {
+            ({ jobId } = await deps.textractStarter.startTextDetection({
+              key: file.s3Key,
+              versionId: file.s3VersionId,
+              attempt: ref,
+            }));
+          } catch (err) {
+            // Reading is only a convenience: the coordinator can still type the details in.
+            const errorName = logUnexpectedError('Textract did not start', requestId, err);
+            await deps.repo.applyOcrResult({
+              ...ref,
+              jobId: 'not-started',
+              status: 'FAILED',
+              errorCode: `TEXTRACT_NOT_STARTED:${errorName}`,
+              nowUtc: nowIso(),
+            });
+          }
           const latestAttempt = await deps.repo.getOcrAttempt(auth.staff.schoolId, noticeId, attemptId);
-          if (latestAttempt && latestAttempt.status === 'PENDING' && !latestAttempt.jobId) {
+          if (jobId && latestAttempt && latestAttempt.status === 'PENDING' && !latestAttempt.jobId) {
             await deps.repo.saveNoticeAndAttempt(
               (await deps.repo.getNotice(auth.staff.schoolId, noticeId)) ?? notice,
               { ...latestAttempt, jobId },
@@ -1051,6 +1081,7 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
       throw new DomainError('NOT_FOUND', `Route ${method} ${path} not found.`);
     } catch (err) {
       const mapped = toApiError(err, requestId);
+      if (mapped.statusCode === 500) logUnexpectedError('Unexpected API error', requestId, err);
       return errorResponse(mapped.statusCode, mapped.body);
     }
   };
@@ -1245,6 +1276,7 @@ export function createFamilyHttpHandler(deps: FamilyHandlerDeps) {
       throw new DomainError('NOT_FOUND', `Route ${method} ${path} not found.`);
     } catch (err) {
       const mapped = toApiError(err, requestId);
+      if (mapped.statusCode === 500) logUnexpectedError('Unexpected API error', requestId, err);
       return errorResponse(mapped.statusCode, mapped.body, noStoreHeaders);
     }
   };

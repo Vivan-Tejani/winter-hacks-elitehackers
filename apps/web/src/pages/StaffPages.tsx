@@ -224,6 +224,9 @@ const OCR_POLL_MAX_DELAY_MS = 15_000;
 const OCR_POLL_GIVE_UP_MS = 5 * 60_000;
 
 function readyMessage(notice: NoticeWithSuggestions): string {
+  if (notice.status === 'OCR_FAILED') {
+    return 'The document could not be read. Enter the details yourself.';
+  }
   return notice.suggestions?.requiresManualEntry
     ? 'The document could not be read fully. Enter the missing details yourself.'
     : 'Details found. Compare them with the document before you confirm.';
@@ -287,11 +290,7 @@ export function StaffNoticeNewPage() {
         if (res.notice.status !== 'PENDING_OCR') {
           setNotice(res.notice);
           applySuggestions(res.notice);
-          setStatusMessage(
-            res.notice.status === 'OCR_FAILED'
-              ? 'The document could not be read. Enter the details yourself.'
-              : readyMessage(res.notice),
-          );
+          setStatusMessage(readyMessage(res.notice));
           return;
         }
       } catch {
