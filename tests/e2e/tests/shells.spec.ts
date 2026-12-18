@@ -22,9 +22,11 @@ test('each role sees only its own work', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Sign in as Coordinator' }).click();
   await expect(page.getByTestId('signed-in-role')).toHaveText('Coordinator');
-  // Past campaigns carry real totals, and their records stay open to read
-  await expect(page.getByText(/^120 of /)).toBeVisible();
-  await page.getByRole('link', { name: 'Cold wave closure, 5–9 January 2026' }).click();
+  // Other browser tests can change live totals on the shared server.
+  const pastLink = page.getByRole('link', { name: 'Cold wave closure, 5–9 January 2026' });
+  const pastCampaign = page.getByRole('article').filter({ has: pastLink });
+  await expect(pastCampaign.getByText(/^59 of 62 passes collected/)).toBeVisible();
+  await pastLink.click();
   await expect(page.getByRole('heading', { name: '59 of 62 families collected' })).toBeVisible();
   await expect(page.getByText(/^59 pickups confirmed/)).toBeVisible();
   await expectAccessible(page, 'closed campaign');
