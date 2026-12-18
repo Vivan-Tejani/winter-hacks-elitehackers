@@ -207,6 +207,12 @@ Each important step is a single all-or-nothing write:
 
 **The app sends no messages itself.** The coordinator shares the link, for example through WhatsApp, so the system never needs a phone number.
 
+### Verified stock and recovery
+
+A coordinator records physical grain deliveries by pickup site and delivery reference. Publishing a new campaign or approving a recovery moves grain from available to reserved in the same DynamoDB transaction that issues or approves the passes. A pickup moves reserved grain to distributed. Closing or cancelling a campaign releases uncollected grain. An approver can release an expired recovery, also atomically. Stock shortages leave the approved allocation and all pass records unchanged.
+
+Existing campaigns published before stock tracking continue to redeem normally. Their prior allocation is not treated as a new reservation. Recovery has a separate signed pass, receipt and audit trail. Its pickup never increments the original campaign's counters.
+
 ## 6. Data model
 
 One table, `poshanpass-<env>`. Records that are read or written together sit close together.

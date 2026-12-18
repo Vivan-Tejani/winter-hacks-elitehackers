@@ -203,7 +203,7 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
     const authOpts = deps.localAuthMode !== undefined ? { localAuthMode: deps.localAuthMode } : {};
     const followUps = /^\/v1\/schools\/([^/]*)\/follow-ups(?:\/([^/]*))?$/.exec(path);
     const actionPath = /^\/v1\/schools\/([^/]+)\/follow-ups\/([^/]+)\/actions$/.exec(path);
-    const followUpHeaders = followUps || actionPath || path === '/v1/notifications' || path === '/v1/recoveries' ? { 'cache-control': 'no-store' } : undefined;
+    const followUpHeaders = followUps || actionPath || path === '/v1/notifications' || path === '/v1/recoveries' || path === '/v1/stock' ? { 'cache-control': 'no-store' } : undefined;
 
     try {
       if (method === 'GET' && path === '/v1/health') {
