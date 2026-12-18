@@ -1,0 +1,142 @@
+name: Deploy PoshanPass to AWS
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-poshanpass-dev
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Test, Build, and Deploy (ap-south-1)
+    runs-on: ubuntu-latest
+
+    env:
+      AWS_REGION: ap-south-1
+      STACK_NAME: poshanpass-dev
+      ARTIFACTS_BUCKET: poshanpass-cfn-artifacts-064676703706
+      COGNITO_DOMAIN_PREFIX: poshanpass-dev-064676703706
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck and run unit tests
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Bundle Lambda functions
+        run: npm run build:lambda
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Package SAM/CloudFormation template
+        run: |
+          mkdir -p build
+          aws cloudformation package \
+            --template-file infra/template.yaml \
+            --s3-bucket "${{ env.ARTIFACTS_BUCKET }}" \
+            --output-template-file build/packaged-template.yaml \
+            --region "${{ env.AWS_REGION }}"
+
+      - name: Deploy CloudFormation stack
+        run: |
+          CF_URL=$(aws cloudformation describe-stacks \
+            --stack-name "${{ env.STACK_NAME }}" \
+            --region "${{ env.AWS_REGION }}" \
+            --query "Stacks[0].Outputs[?OutputKey=='CloudFrontUrl'].OutputValue | [0]" \
+            --output text 2>/dev/null || echo "")
+
+          if [ -n "$CF_URL" ] && [ "$CF_URL" != "None" ]; then
+            ALLOWED_ORIGINS="http://localhost:5173,${CF_URL}"
+            CALLBACK_URLS="http://localhost:5173/staff,${CF_URL}/staff"
+            LOGOUT_URLS="http://localhost:5173/staff,${CF_URL}/staff"
+          else
+            ALLOWED_ORIGINS="http://localhost:5173"
+            CALLBACK_URLS="http://localhost:5173/staff"
+            LOGOUT_URLS="http://localhost:5173/staff"
+          fi
+
+          aws cloudformation deploy \
+            --template-file build/packaged-template.yaml \
+            --stack-name "${{ env.STACK_NAME }}" \
+            --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND \
+            --region "${{ env.AWS_REGION }}" \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides \
+              EnvironmentName=dev \
+              "AllowedOrigins=${ALLOWED_ORIGINS}" \
+              "CallbackUrls=${CALLBACK_URLS}" \
+              "LogoutUrls=${LOGOUT_URLS}" \
+              "CognitoDomainPrefix=${{ env.COGNITO_DOMAIN_PREFIX }}"
+
+      - name: Read stack outputs
+        id: stack
+        run: |
+          get_output() {
+            aws cloudformation describe-stacks \
+              --stack-name "${{ env.STACK_NAME }}" \
+              --region "${{ env.AWS_REGION }}" \
+              --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue | [0]" \
+              --output text
+          }
+          echo "api_origin=$(get_output ApiOrigin)" >> "$GITHUB_OUTPUT"
+          echo "cloudfront_url=$(get_output CloudFrontUrl)" >> "$GITHUB_OUTPUT"
+          echo "web_bucket=$(get_output WebBucketName)" >> "$GITHUB_OUTPUT"
+          echo "cognito_domain=$(get_output CognitoHostedUiOrigin)" >> "$GITHUB_OUTPUT"
+          echo "cognito_client_id=$(get_output CognitoClientId)" >> "$GITHUB_OUTPUT"
+
+      - name: Build web app
+        env:
+          VITE_API_ORIGIN: ${{ steps.stack.outputs.api_origin }}
+          VITE_AUTH_MODE: cognito
+          VITE_COGNITO_DOMAIN: ${{ steps.stack.outputs.cognito_domain }}
+          VITE_COGNITO_CLIENT_ID: ${{ steps.stack.outputs.cognito_client_id }}
+        run: npm --workspace=@poshanpass/web run build
+
+      - name: Sync web app to S3 and invalidate CloudFront
+        run: |
+          BUCKET="${{ steps.stack.outputs.web_bucket }}"
+          aws s3 sync apps/web/dist/assets "s3://${BUCKET}/assets" \
+            --cache-control "public, max-age=31536000, immutable" \
+            --delete \
+            --region "${{ env.AWS_REGION }}"
+
+          aws s3 sync apps/web/dist "s3://${BUCKET}" \
+            --exclude "assets/*" \
+            --cache-control "no-cache, no-store, must-revalidate" \
+            --region "${{ env.AWS_REGION }}"
+
+          CF_HOST="${{ steps.stack.outputs.cloudfront_url }}"
+          CF_HOST="${CF_HOST#https://}"
+          DIST_ID=$(aws cloudfront list-distributions \
+            --query "DistributionList.Items[?DomainName=='${CF_HOST}'].Id | [0]" \
+            --output text)
+
+          if [ -n "$DIST_ID" ] && [ "$DIST_ID" != "None" ]; then
+            aws cloudfront create-invalidation \
+              --distribution-id "$DIST_ID" \
+              --paths "/*"
+          fi
