@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import type { FamilyPassStatus, PickupSite, PickupWindow } from '@poshanpass/domain';
 import { formatPickupWindow } from '@poshanpass/domain/pickupWindow';
 import { getAuthMode } from '../auth/staffAuth.js';
@@ -9,6 +9,7 @@ import { WinterBackdrop } from '../components/WinterBackdrop.js';
 import { PassTicket } from '../components/PassTicket.js';
 import { isWinter } from '../lib/ist.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
+import { SAMPLE_PASS, SAMPLE_PASS_AUDIO } from './samplePass.js';
 import styles from './FamilyPass.module.css';
 
 interface FamilyPassResponse {
@@ -43,11 +44,13 @@ function formatCode(code?: string): string {
 
 const REFRESH_MS = 10_000;
 
-export function FamilyPassPage() {
-  usePageTitle('Food pickup pass');
+export function FamilyPassPage({ sample = false }: { sample?: boolean }) {
+  usePageTitle(sample ? 'Sample food pickup pass' : 'Food pickup pass');
   const { hash } = useLocation();
   const [lang, setLang] = useState<SupportedLanguage>('en');
-  const [passData, setPassData] = useState<FamilyPassResponse | null>(null);
+  const [passData, setPassData] = useState<FamilyPassResponse | null>(
+    sample ? SAMPLE_PASS : null,
+  );
   const [loadingPass, setLoadingPass] = useState(false);
 
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
@@ -55,7 +58,7 @@ export function FamilyPassPage() {
   const [audioFailed, setAudioFailed] = useState(false);
 
   const copy = FAMILY_PASS_COPY[lang];
-  const token = hash.startsWith('#') && hash.length > 1 ? hash.slice(1) : '';
+  const token = !sample && hash.startsWith('#') && hash.length > 1 ? hash.slice(1) : '';
 
   useEffect(() => {
     let meta = document.querySelector<HTMLMetaElement>('meta[name="referrer"]');
@@ -71,6 +74,7 @@ export function FamilyPassPage() {
     setAudioUrl(null);
     setAudioFailed(false);
 
+    if (sample) return;
     if (!token) {
       setPassData(null);
       return;
@@ -102,7 +106,7 @@ export function FamilyPassPage() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, sample]);
 
   // The local copy has no Polly, so the browser's own Hindi voice reads the message instead.
   const handleAudioError = () => {
@@ -124,6 +128,11 @@ export function FamilyPassPage() {
   };
 
   const handleLoadAudio = async () => {
+    if (sample) {
+      setAudioFailed(false);
+      setAudioUrl(SAMPLE_PASS_AUDIO);
+      return;
+    }
     if (!token) return;
     setAudioLoading(true);
     setAudioFailed(false);
@@ -193,6 +202,12 @@ export function FamilyPassPage() {
             </button>
           </div>
         </div>
+
+        {sample && (
+          <p className={styles.sampleNote} lang={lang}>
+            {copy.sampleNote} <Link to="/">{copy.sampleBack}</Link>
+          </p>
+        )}
 
         {!passData ? (
           <section className={styles.card} lang={lang} aria-live="polite">
