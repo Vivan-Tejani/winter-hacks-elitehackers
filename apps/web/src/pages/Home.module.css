@@ -5,6 +5,10 @@
   color: var(--color-primary-contrast);
 }
 
+.hero :focus-visible {
+  outline-color: var(--color-marigold);
+}
+
 .heroInner {
   max-width: 1080px;
   margin: 0 auto;
@@ -48,7 +52,7 @@
   margin: var(--space-4) 0 var(--space-5);
   max-width: 34rem;
   font-size: 1.2rem;
-  color: #dfe6f5;
+  color: #eef3f9;
 }
 
 .sample {
@@ -67,7 +71,7 @@
 .sample > p {
   margin-bottom: var(--space-2);
   text-align: center;
-  color: #d3dcf0;
+  color: #dfe8f1;
 }
 
 .section {

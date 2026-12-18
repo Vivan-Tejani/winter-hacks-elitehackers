@@ -2,8 +2,9 @@
   position: absolute;
   inset: auto 0 -1px;
   width: 100%;
-  /* Grows with the 1440:460 drawing, or wide screens would crop its sky. */
-  height: max(460px, 32vw);
+  height: max(460px, 26vw);
+  /* Fades into the dusk behind it, so text above stays on dark sky at any width. */
+  mask-image: linear-gradient(transparent, #000 45%);
   pointer-events: none;
 }
 

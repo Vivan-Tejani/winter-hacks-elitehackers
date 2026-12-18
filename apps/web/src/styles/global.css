@@ -57,6 +57,11 @@ select {
   font: inherit;
 }
 
+::placeholder {
+  color: #5a6b80;
+  opacity: 1;
+}
+
 :focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
