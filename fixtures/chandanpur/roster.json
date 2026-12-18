@@ -1,0 +1,374 @@
+[
+  {
+    "studentId": "stu-001",
+    "studentRef": "BV-01",
+    "grade": "BAL_VATIKA",
+    "active": true
+  },
+  {
+    "studentId": "stu-002",
+    "studentRef": "BV-02",
+    "grade": "BAL_VATIKA",
+    "active": true
+  },
+  {
+    "studentId": "stu-003",
+    "studentRef": "BV-03",
+    "grade": "BAL_VATIKA",
+    "active": true
+  },
+  {
+    "studentId": "stu-004",
+    "studentRef": "BV-04",
+    "grade": "BAL_VATIKA",
+    "active": true
+  },
+  {
+    "studentId": "stu-005",
+    "studentRef": "BV-05",
+    "grade": "BAL_VATIKA",
+    "active": true
+  },
+  {
+    "studentId": "stu-006",
+    "studentRef": "BV-06",
+    "grade": "BAL_VATIKA",
+    "active": true
+  },
+  {
+    "studentId": "stu-007",
+    "studentRef": "BV-07",
+    "grade": "BAL_VATIKA",
+    "active": true
+  },
+  {
+    "studentId": "stu-008",
+    "studentRef": "I-01",
+    "grade": "I",
+    "active": true
+  },
+  {
+    "studentId": "stu-009",
+    "studentRef": "I-02",
+    "grade": "I",
+    "active": true
+  },
+  {
+    "studentId": "stu-010",
+    "studentRef": "I-03",
+    "grade": "I",
+    "active": true
+  },
+  {
+    "studentId": "stu-011",
+    "studentRef": "I-04",
+    "grade": "I",
+    "active": true
+  },
+  {
+    "studentId": "stu-012",
+    "studentRef": "I-05",
+    "grade": "I",
+    "active": true
+  },
+  {
+    "studentId": "stu-013",
+    "studentRef": "I-06",
+    "grade": "I",
+    "active": true
+  },
+  {
+    "studentId": "stu-014",
+    "studentRef": "II-01",
+    "grade": "II",
+    "active": true
+  },
+  {
+    "studentId": "stu-015",
+    "studentRef": "II-02",
+    "grade": "II",
+    "active": true
+  },
+  {
+    "studentId": "stu-016",
+    "studentRef": "II-03",
+    "grade": "II",
+    "active": true
+  },
+  {
+    "studentId": "stu-017",
+    "studentRef": "II-04",
+    "grade": "II",
+    "active": true
+  },
+  {
+    "studentId": "stu-018",
+    "studentRef": "II-05",
+    "grade": "II",
+    "active": true
+  },
+  {
+    "studentId": "stu-019",
+    "studentRef": "II-06",
+    "grade": "II",
+    "active": true
+  },
+  {
+    "studentId": "stu-020",
+    "studentRef": "II-07",
+    "grade": "II",
+    "active": true
+  },
+  {
+    "studentId": "stu-021",
+    "studentRef": "III-01",
+    "grade": "III",
+    "active": true
+  },
+  {
+    "studentId": "stu-022",
+    "studentRef": "III-02",
+    "grade": "III",
+    "active": true
+  },
+  {
+    "studentId": "stu-023",
+    "studentRef": "III-03",
+    "grade": "III",
+    "active": true
+  },
+  {
+    "studentId": "stu-024",
+    "studentRef": "III-04",
+    "grade": "III",
+    "active": true
+  },
+  {
+    "studentId": "stu-025",
+    "studentRef": "III-05",
+    "grade": "III",
+    "active": true
+  },
+  {
+    "studentId": "stu-026",
+    "studentRef": "III-06",
+    "grade": "III",
+    "active": true
+  },
+  {
+    "studentId": "stu-027",
+    "studentRef": "III-07",
+    "grade": "III",
+    "active": true
+  },
+  {
+    "studentId": "stu-028",
+    "studentRef": "III-08",
+    "grade": "III",
+    "active": true
+  },
+  {
+    "studentId": "stu-029",
+    "studentRef": "IV-01",
+    "grade": "IV",
+    "active": true
+  },
+  {
+    "studentId": "stu-030",
+    "studentRef": "IV-02",
+    "grade": "IV",
+    "active": true
+  },
+  {
+    "studentId": "stu-031",
+    "studentRef": "IV-03",
+    "grade": "IV",
+    "active": true
+  },
+  {
+    "studentId": "stu-032",
+    "studentRef": "IV-04",
+    "grade": "IV",
+    "active": true
+  },
+  {
+    "studentId": "stu-033",
+    "studentRef": "IV-05",
+    "grade": "IV",
+    "active": true
+  },
+  {
+    "studentId": "stu-034",
+    "studentRef": "IV-06",
+    "grade": "IV",
+    "active": true
+  },
+  {
+    "studentId": "stu-035",
+    "studentRef": "V-01",
+    "grade": "V",
+    "active": true
+  },
+  {
+    "studentId": "stu-036",
+    "studentRef": "V-02",
+    "grade": "V",
+    "active": true
+  },
+  {
+    "studentId": "stu-037",
+    "studentRef": "V-03",
+    "grade": "V",
+    "active": true
+  },
+  {
+    "studentId": "stu-038",
+    "studentRef": "V-04",
+    "grade": "V",
+    "active": true
+  },
+  {
+    "studentId": "stu-039",
+    "studentRef": "V-05",
+    "grade": "V",
+    "active": true
+  },
+  {
+    "studentId": "stu-040",
+    "studentRef": "V-06",
+    "grade": "V",
+    "active": true
+  },
+  {
+    "studentId": "stu-041",
+    "studentRef": "V-07",
+    "grade": "V",
+    "active": true
+  },
+  {
+    "studentId": "stu-042",
+    "studentRef": "V-08",
+    "grade": "V",
+    "active": true
+  },
+  {
+    "studentId": "stu-043",
+    "studentRef": "VI-01",
+    "grade": "VI",
+    "active": true
+  },
+  {
+    "studentId": "stu-044",
+    "studentRef": "VI-02",
+    "grade": "VI",
+    "active": true
+  },
+  {
+    "studentId": "stu-045",
+    "studentRef": "VI-03",
+    "grade": "VI",
+    "active": true
+  },
+  {
+    "studentId": "stu-046",
+    "studentRef": "VI-04",
+    "grade": "VI",
+    "active": true
+  },
+  {
+    "studentId": "stu-047",
+    "studentRef": "VI-05",
+    "grade": "VI",
+    "active": true
+  },
+  {
+    "studentId": "stu-048",
+    "studentRef": "VI-06",
+    "grade": "VI",
+    "active": true
+  },
+  {
+    "studentId": "stu-049",
+    "studentRef": "VI-07",
+    "grade": "VI",
+    "active": true
+  },
+  {
+    "studentId": "stu-050",
+    "studentRef": "VI-08",
+    "grade": "VI",
+    "active": true
+  },
+  {
+    "studentId": "stu-051",
+    "studentRef": "VII-01",
+    "grade": "VII",
+    "active": true
+  },
+  {
+    "studentId": "stu-052",
+    "studentRef": "VII-02",
+    "grade": "VII",
+    "active": true
+  },
+  {
+    "studentId": "stu-053",
+    "studentRef": "VII-03",
+    "grade": "VII",
+    "active": true
+  },
+  {
+    "studentId": "stu-054",
+    "studentRef": "VII-04",
+    "grade": "VII",
+    "active": true
+  },
+  {
+    "studentId": "stu-055",
+    "studentRef": "VII-05",
+    "grade": "VII",
+    "active": true
+  },
+  {
+    "studentId": "stu-056",
+    "studentRef": "VII-06",
+    "grade": "VII",
+    "active": true
+  },
+  {
+    "studentId": "stu-057",
+    "studentRef": "VII-07",
+    "grade": "VII",
+    "active": true
+  },
+  {
+    "studentId": "stu-058",
+    "studentRef": "VIII-01",
+    "grade": "VIII",
+    "active": true
+  },
+  {
+    "studentId": "stu-059",
+    "studentRef": "VIII-02",
+    "grade": "VIII",
+    "active": true
+  },
+  {
+    "studentId": "stu-060",
+    "studentRef": "VIII-03",
+    "grade": "VIII",
+    "active": true
+  },
+  {
+    "studentId": "stu-061",
+    "studentRef": "VIII-04",
+    "grade": "VIII",
+    "active": true
+  },
+  {
+    "studentId": "stu-062",
+    "studentRef": "VIII-05",
+    "grade": "VIII",
+    "active": true
+  }
+]

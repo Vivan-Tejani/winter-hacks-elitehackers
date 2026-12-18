@@ -279,6 +279,7 @@ export function calculateCampaignAllocation(
     noticeId: notice.noticeId,
     noticeFileId: notice.fileId,
     noticeUpdatedAt: notice.updatedAt,
+    ...(notice.closureCause ? { closureCause: notice.closureCause } : {}),
     approvalId: approval.approvalId,
     approvalFileId: approval.fileId,
     approvedWorkingDates: normalizedSelectedDates,

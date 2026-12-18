@@ -1,6 +1,7 @@
 import {
   normalizeDevanagariDigitsAndSpaces,
   parseNoticeDateCandidates,
+  type ClosureCause,
   type ParsedDateCandidate,
   type StudentBand,
 } from '@poshanpass/domain';
@@ -22,6 +23,7 @@ export interface NoticeOcrSuggestions {
   dateCandidates: ParsedDateCandidate[];
   suggestedDates: string[];
   coveredBands: SuggestedField<StudentBand[]>;
+  closureCause?: ClosureCause;
 }
 
 export function detectScriptProfile(text: string): DetectedScript {
@@ -43,6 +45,17 @@ export function detectScriptProfile(text: string): DetectedScript {
   }
   return 'ENGLISH';
 }
+
+function detectClosureCause(text: string): ClosureCause | undefined {
+  if (/cold\s*wave|शीत\s*लहर/iu.test(text)) return 'COLD_WAVE';
+  if (/\bfog\b|कोहर[ाे]/iu.test(text)) return 'DENSE_FOG';
+  if (/winter\s+(?:vacation|holiday|break)|शीतकालीन/iu.test(text)) return 'WINTER_BREAK';
+  return undefined;
+}
+
+/** "Date: 18 DEC 2026" or "दिनांक 18/12/2026", ending the line. */
+const ISSUE_DATE =
+  /(?:dated?|दिनांक)\s*[:-]?\s*\d{1,2}\s*[\s./-]\s*(?:\d{1,2}|[\p{L}\p{M}]+)\s*[\s./,-]\s*\d{4}\s*\.?\s*$/iu;
 
 export function extractNoticeSuggestions(rawLines: readonly string[]): NoticeOcrSuggestions {
   const lines = rawLines.map((line) => line.trim()).filter((line) => line.length > 0);
@@ -74,7 +87,6 @@ export function extractNoticeSuggestions(rawLines: readonly string[]): NoticeOcr
   }
 
   const normalizedLines = lines.map((line) => normalizeDevanagariDigitsAndSpaces(line));
-  const normalizedFull = normalizedLines.join('\n');
 
   let issuer: SuggestedField<string> | undefined;
   for (const line of normalizedLines) {
@@ -104,7 +116,16 @@ export function extractNoticeSuggestions(rawLines: readonly string[]): NoticeOcr
     }
   }
 
-  const dateExtraction = parseNoticeDateCandidates(normalizedFull);
+  // The order's own issue date is not a closure day. Drop it only where it clearly is one:
+  // alone on its line, or beside the order number.
+  const closureText = normalizedLines
+    .map((line) =>
+      /^\s*(?:dated?\b|दिनांक)/iu.test(line) || line === orderReference?.excerpt
+        ? line.replace(ISSUE_DATE, '')
+        : line,
+    )
+    .join('\n');
+  const dateExtraction = parseNoticeDateCandidates(closureText);
   const suggestedDates = [
     ...new Set(
       dateExtraction.candidates
@@ -152,6 +173,7 @@ export function extractNoticeSuggestions(rawLines: readonly string[]): NoticeOcr
     }
   }
 
+  const closureCause = detectClosureCause(normalizedLines.join('\n'));
   const requiresManualEntry = dateExtraction.requiresManualReview || suggestedDates.length === 0;
 
   return {
@@ -167,6 +189,7 @@ export function extractNoticeSuggestions(rawLines: readonly string[]): NoticeOcr
       : {}),
     ...(issuer ? { issuer } : {}),
     ...(orderReference ? { orderReference } : {}),
+    ...(closureCause ? { closureCause } : {}),
     dateCandidates: dateExtraction.candidates,
     suggestedDates,
     coveredBands: {

@@ -104,6 +104,8 @@ export interface PoshanPassRepository {
   ): Promise<CampaignPage>;
   getCampaign(campaignId: string): Promise<Campaign | null>;
   saveCampaign(campaign: Campaign, createdAtIso?: string): Promise<void>;
+  /** Replaces a draft only if it is still a DRAFT at expectedVersion. */
+  updateDraftCampaign(params: { campaign: Campaign; expectedVersion: number }): Promise<void>;
   approveCampaignWithDateReservations(params: {
     campaign: Campaign;
     expectedVersion: number;

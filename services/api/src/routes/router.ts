@@ -12,6 +12,7 @@ import {
   normalizeExplicitDates,
   PickupWindowSchema,
   StudentBandSchema,
+  ClosureCauseSchema,
   toApiError,
   transitionCampaign,
   type ApiError,
@@ -120,6 +121,7 @@ const PatchNoticeSchema = z.object({
   orderReference: z.string().trim().min(1),
   confirmedDates: z.array(IsoCalendarDateSchema).min(1),
   coveredBands: z.array(StudentBandSchema).min(1),
+  closureCause: ClosureCauseSchema.optional(),
   confirm: z.boolean().default(true),
 });
 
@@ -434,6 +436,7 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
           orderReference: body.orderReference,
           confirmedDates,
           coveredBands,
+          ...(body.closureCause ? { closureCause: body.closureCause } : {}),
           status: body.confirm ? 'CONFIRMED' : existing.status,
           updatedAt: ts,
           ...(body.confirm ? { confirmedAt: ts, confirmedBySub: auth.cognitoSub } : {}),
@@ -645,7 +648,7 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
           body,
         });
 
-        await deps.repo.saveCampaign(campaign);
+        await deps.repo.updateDraftCampaign({ campaign, expectedVersion: existing.version });
         return jsonResponse(200, { campaign, excludedRoster, snapshotBytes });
       }
 

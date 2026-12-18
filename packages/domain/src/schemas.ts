@@ -37,6 +37,7 @@ export type StaffAssignment = z.infer<typeof StaffAssignmentSchema>;
 export const PickupSiteSchema = z.object({
   siteId: z.string().min(1),
   label: z.string().min(1),
+  labelHi: z.string().min(1).optional(),
   instructions: z.string().min(1),
   instructionsHi: z.string().min(1).optional(),
 });
@@ -63,6 +64,10 @@ export const RosterEntrySchema = z.object({
 
 export type RosterEntry = z.infer<typeof RosterEntrySchema>;
 
+export const CLOSURE_CAUSES = ['COLD_WAVE', 'DENSE_FOG', 'WINTER_BREAK', 'OTHER'] as const;
+export const ClosureCauseSchema = z.enum(CLOSURE_CAUSES);
+export type ClosureCause = z.infer<typeof ClosureCauseSchema>;
+
 export const NoticeRecordSchema = z.object({
   noticeId: z.string().min(1),
   schoolId: z.string().min(1),
@@ -73,6 +78,7 @@ export const NoticeRecordSchema = z.object({
   orderReference: z.string().min(1),
   confirmedDates: z.array(IsoCalendarDateSchema),
   coveredBands: z.array(StudentBandSchema),
+  closureCause: ClosureCauseSchema.optional(),
   updatedAt: UtcTimestampSchema,
   confirmedAt: UtcTimestampSchema.optional(),
   confirmedBySub: z.string().min(1).optional(),
@@ -141,6 +147,7 @@ export const CampaignSnapshotSchema = z.object({
   noticeId: z.string().min(1),
   noticeFileId: z.string().min(1),
   noticeUpdatedAt: UtcTimestampSchema,
+  closureCause: ClosureCauseSchema.optional(),
   approvalId: z.string().min(1),
   approvalFileId: z.string().min(1),
   approvedWorkingDates: z.array(IsoCalendarDateSchema).min(1).max(MAX_CAMPAIGN_DAYS),

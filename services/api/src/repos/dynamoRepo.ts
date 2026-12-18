@@ -420,6 +420,31 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
     );
   }
 
+  async updateDraftCampaign(params: { campaign: Campaign; expectedVersion: number }): Promise<void> {
+    try {
+      await this.doc.send(
+        new UpdateCommand({
+          TableName: this.tableName,
+          Key: Keys.campaignMeta(params.campaign.campaignId),
+          UpdateExpression: 'SET #data = :campaign',
+          ConditionExpression:
+            'attribute_exists(PK) AND #data.#state = :draft AND #data.#ver = :expectedVersion',
+          ExpressionAttributeNames: { '#data': 'data', '#state': 'state', '#ver': 'version' },
+          ExpressionAttributeValues: {
+            ':campaign': params.campaign,
+            ':draft': 'DRAFT',
+            ':expectedVersion': params.expectedVersion,
+          },
+        }),
+      );
+    } catch (err) {
+      if ((err as { name?: string })?.name === 'ConditionalCheckFailedException') {
+        throw new DomainError('STALE_VERSION', 'The draft changed. Reload it and try again.');
+      }
+      throw err;
+    }
+  }
+
   async approveCampaignWithDateReservations(params: {
     campaign: Campaign;
     expectedVersion: number;
@@ -499,11 +524,15 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
           TableName: this.tableName,
           Key: Keys.campaignMeta(params.campaign.campaignId),
           UpdateExpression: 'SET #data = :campaign',
-          ConditionExpression: 'attribute_exists(PK) AND #data.#ver = :expectedVersion',
+          // Pickups change collectedCount without bumping the version, so check both.
+          // Otherwise this write would overwrite a pickup recorded since the campaign was read.
+          ConditionExpression:
+            'attribute_exists(PK) AND #data.#ver = :expectedVersion AND #data.collectedCount = :collectedCount',
           ExpressionAttributeNames: { '#data': 'data', '#ver': 'version' },
           ExpressionAttributeValues: {
             ':campaign': params.campaign,
             ':expectedVersion': params.expectedVersion,
+            ':collectedCount': params.campaign.collectedCount,
           },
         },
       },
@@ -531,7 +560,7 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
       await this.doc.send(new TransactWriteCommand({ TransactItems: transactItems }));
     } catch (err) {
       if ((err as { name?: string })?.name === 'TransactionCanceledException') {
-        throw new DomainError('STALE_VERSION', 'Campaign version mismatch during transition.');
+        throw new DomainError('STALE_VERSION', 'The campaign changed or a pickup was just recorded. Reload and try again.');
       }
       throw err;
     }

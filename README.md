@@ -40,21 +40,29 @@ npm --workspace=@poshanpass/api run dev
 npm run dev
 ```
 
-Seed synthetic fixtures into a deployed DynamoDB table (Phase 3+ after `sam deploy`):
+Bundle the Lambdas before every `sam build` (SAM packages `build/lambda/` as-is):
 
 ```bash
-TABLE_NAME=poshanpass-dev npm --workspace=@poshanpass/api run seed:dynamo
+npm run build:lambda
+sam build --template-file infra/template.yaml
 ```
 
-Available Phase 1 route shells:
-- `http://localhost:5173/` — Entry shell
-- `http://localhost:5173/staff` — Staff workspace shell
-- `http://localhost:5173/staff/notices/new` — Closure notice upload shell
-- `http://localhost:5173/staff/campaigns/:id` — Campaign detail shell
-- `http://localhost:5173/staff/campaigns/:id/pickup` — Pickup station shell
-- `http://localhost:5173/pass` — Family pass shell (supports `/pass#<token>`)
+After `sam deploy`, create the three staff users in Cognito, then seed DynamoDB with each user's Cognito `sub`:
 
-Run Playwright route-shell checks (builds/serves preview on port `4173`; install Chromium once if needed):
+```bash
+TABLE_NAME=poshanpass-dev COORDINATOR_SUB=<sub> APPROVER_SUB=<sub> OPERATOR_SUB=<sub> \
+  npm --workspace=@poshanpass/api run seed:dynamo
+```
+
+Pages:
+- `http://localhost:5173/` — Landing page
+- `http://localhost:5173/staff` — Role choice and campaign list
+- `http://localhost:5173/staff/notices/new` — Upload and check a closure notice
+- `http://localhost:5173/staff/campaigns/:id` — Campaign review, publishing and report (`new` plans a campaign)
+- `http://localhost:5173/staff/campaigns/:id/pickup` — Pickup counter
+- `http://localhost:5173/pass` — Family pass (`/pass#<token>`)
+
+Run the Playwright workflow and accessibility checks (serves the built app on port `4173`; install Chromium once if needed):
 
 ```bash
 npx --workspace=@poshanpass/e2e playwright install chromium

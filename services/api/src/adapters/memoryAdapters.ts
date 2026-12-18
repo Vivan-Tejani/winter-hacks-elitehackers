@@ -27,6 +27,10 @@ export class MemoryDocumentStorage implements DocumentStoragePort {
     return versionId;
   }
 
+  getObject(key: string, versionId: string): Uint8Array | null {
+    return this.objects.get(key)?.find((v) => v.versionId === versionId)?.bytes ?? null;
+  }
+
   async createPresignedUpload(params: {
     key: string;
     contentType: AllowedContentType;

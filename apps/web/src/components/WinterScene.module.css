@@ -1,0 +1,40 @@
+.scene {
+  position: absolute;
+  inset: auto 0 -1px;
+  width: 100%;
+  /* Grows with the 1440:460 drawing, or wide screens would crop its sky. */
+  height: max(460px, 32vw);
+  pointer-events: none;
+}
+
+@media (max-width: 859px) {
+  .scene {
+    height: 340px;
+  }
+}
+
+/* Fog moves slowly enough to feel, not to notice. */
+.drift {
+  animation: drift 48s ease-in-out infinite alternate;
+}
+
+.driftSlow {
+  animation: drift 80s ease-in-out infinite alternate-reverse;
+}
+
+@keyframes drift {
+  from {
+    transform: translateX(-50px);
+  }
+
+  to {
+    transform: translateX(50px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drift,
+  .driftSlow {
+    animation: none;
+  }
+}

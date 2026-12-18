@@ -9,7 +9,8 @@ import {
 } from './adapters/memoryAdapters.js';
 import { MemoryPoshanPassRepository } from './repos/memoryRepo.js';
 import { createFamilyHttpHandler, createStaffHttpHandler } from './routes/router.js';
-import { seedFixturesIntoRepository } from './seed.js';
+import { SAMPLE_SCHOOL_DIR, seedFixturesIntoRepository } from './seed.js';
+import { seedPastCampaigns } from './seedPastCampaigns.js';
 
 const ALLOWED_LOCAL_ORIGINS = new Set([
   'http://localhost:5173',
@@ -73,11 +74,12 @@ function toApiGatewayEvent(req: IncomingMessage, body: string): APIGatewayProxyE
 
 export async function createLocalDevServer() {
   const repo = new MemoryPoshanPassRepository();
-  await seedFixturesIntoRepository(repo);
+  await seedFixturesIntoRepository(repo, SAMPLE_SCHOOL_DIR);
   const storage = new MemoryDocumentStorage();
   const textractStarter = new MemoryTextractStarter(repo, storage);
   const tokenSecret = new MemoryTokenSecret();
   const audio = new MemoryAudioSynthesisAdapter();
+  await seedPastCampaigns({ repo, storage, textractStarter, tokenSecret });
 
   const staffHandler = createStaffHttpHandler({
     repo,
@@ -114,6 +116,26 @@ export async function createLocalDevServer() {
       res.statusCode = 204;
       res.setHeader('x-local-version-id', versionId);
       res.end();
+      return;
+    }
+
+    // Local presigned preview simulation (deployed environments use signed S3 URLs)
+    if (method === 'GET' && url.pathname === '/v1/local-preview') {
+      const key = url.searchParams.get('key') ?? '';
+      const bytes = storage.getObject(key, url.searchParams.get('versionId') ?? '');
+      if (!bytes) {
+        res.statusCode = 404;
+        res.end();
+        return;
+      }
+      res.statusCode = 200;
+      res.setHeader(
+        'Content-Type',
+        key.endsWith('.pdf') ? 'application/pdf' : key.endsWith('.png') ? 'image/png' : 'image/jpeg',
+      );
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(Buffer.from(bytes));
       return;
     }
 

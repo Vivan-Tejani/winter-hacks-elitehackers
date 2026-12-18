@@ -7,6 +7,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./pickupWindow": {
+      "types": "./src/pickupWindow.ts",
+      "default": "./src/pickupWindow.ts"
     }
   },
   "scripts": {

@@ -1,0 +1,20 @@
+{
+  "schoolId": "school-demo-01",
+  "districtId": "dist-demo-sim-01",
+  "displayName": "Government Middle School, Chandanpur",
+  "schoolType": "COMPOSITE",
+  "permittedBands": [
+    "BAL_VATIKA",
+    "PRIMARY",
+    "UPPER_PRIMARY"
+  ],
+  "pickupSites": [
+    {
+      "siteId": "site-hall-01",
+      "label": "School main hall",
+      "labelHi": "विद्यालय का मुख्य हॉल",
+      "instructions": "Enter by the main gate and show your 10-digit code at Counter 1. Please bring a bag.",
+      "instructionsHi": "मुख्य गेट से आएं और काउंटर 1 पर अपना 10 अंकों का कोड दिखाएं। कृपया थैला साथ लाएं।"
+    }
+  ]
+}

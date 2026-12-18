@@ -1,136 +1,142 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { expectAccessible } from './a11y.js';
 
-function makeFakePdfBuffer(content: string): Buffer {
-  return Buffer.from(
-    `%PDF-1.4\n100 0 obj\n<< /Type /Pages /Count 1 >>\nendobj\n1 0 obj\n<< /Type /Page >>\nendobj\n${content}\n%%EOF`,
-    'utf8',
-  );
+async function switchTo(page: Page, role: string) {
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: `Sign in as ${role}` }).click();
+  await expect(page.getByTestId('signed-in-role')).toHaveText(role);
 }
 
-test('full end-to-end PoshanPass pipeline in browser', async ({ page }) => {
-  const bilingualNotice = readFileSync(
-    resolve(import.meta.dirname, '../../../fixtures/notices/winter-closure-en-hi.txt'),
-    'utf8',
-  );
+test('notice to pickup, using only the sample documents', async ({ page }) => {
+  test.setTimeout(60_000);
+  const state = page.getByTestId('campaign-state');
 
-  // 1. Coordinator signs in and uploads closure notice
+  // 1. Coordinator reads and confirms the closure notice
   await page.goto('/staff');
-  await page.getByRole('button', { name: 'Sign in as COORDINATOR' }).click();
-  await expect(page.getByTestId('signed-in-role')).toHaveText('COORDINATOR');
-
+  await page.getByRole('button', { name: 'Sign in as Coordinator' }).click();
   await page.getByRole('link', { name: 'Upload closure notice' }).click();
-  await page.locator('#notice-file').setInputFiles({
-    name: 'winter-closure.pdf',
-    mimeType: 'application/pdf',
-    buffer: makeFakePdfBuffer(bilingualNotice),
-  });
-  await page.getByRole('button', { name: 'Upload and extract fields' }).click();
+  await page.getByRole('button', { name: 'Use the sample notice' }).click();
+  await expect(page.getByText('sample-closure-notice.pdf')).toBeVisible();
+  await page.getByRole('button', { name: 'Upload and read' }).click();
+  await expect(page.locator('#notice-ref')).toHaveValue('CHD/EDU/2026-27/418');
+  await expect(page.getByRole('button', { name: /^Remove .*December 2026/ })).toHaveCount(3);
+  await expect(page.locator('#notice-cause')).toHaveValue('COLD_WAVE');
+  await expectAccessible(page, 'notice review');
+  await page.getByRole('button', { name: 'Confirm details' }).click();
+  await expect(page.getByText('Closure notice confirmed.')).toBeVisible();
 
-  await expect(page.getByText('Notice ID: notice-')).toBeVisible();
-  await expect(page.locator('#notice-ref')).toHaveValue('DEMO/WINTER/CLOSURE/2026-01');
-  await page.getByRole('button', { name: 'Confirm verified notice' }).click();
-  await expect(page.getByText(/Closure notice confirmed/)).toBeVisible();
-
-  // 2. Coordinator creates separate approval order and campaign draft
-  await page.goto('/staff/campaigns/new');
-  await page.locator('#approval-file').setInputFiles({
-    name: 'approval-order.pdf',
-    mimeType: 'application/pdf',
-    buffer: makeFakePdfBuffer('District Administration Approval Order DEMO/FSA/ORDER/2026-09'),
-  });
-  await page.getByRole('button', { name: 'Attach approval order' }).click();
-  await expect(page.getByText(/Attached approval order DEMO\/FSA\/ORDER\/2026-09/)).toBeVisible();
-
-  await page.getByRole('button', { name: 'Create campaign draft' }).click();
-  await expect(page).toHaveURL(/\/staff\/campaigns\/camp-/);
-  await expect(page.getByText(/DRAFT · v1/)).toBeVisible();
-  await expect(page.getByText(/7 students, 2550 g/)).toBeVisible();
-
+  // 2. Coordinator plans the campaign; dates carry over from the notice
+  await page.getByRole('link', { name: 'Plan the campaign' }).click();
+  await expect(page.getByRole('button', { name: /^Remove .*December 2026/ })).toHaveCount(3);
+  await page.getByRole('button', { name: 'Use the sample order' }).click();
+  await page.getByRole('button', { name: 'Attach order' }).click();
+  await expect(page.getByText('Order CHD/FCS/2026-27/112 attached.')).toBeVisible();
+  await expectAccessible(page, 'campaign plan');
+  await page.getByRole('button', { name: 'Create draft' }).click();
+  await expect(state).toHaveText('Draft');
+  await expect(
+    page.getByRole('heading', { name: 'Cold wave closure, 21–23 December 2026' }),
+  ).toBeVisible();
+  await expect(page.getByTestId('plan-students')).toHaveText('62');
+  await expect(page.getByTestId('plan-grain')).toHaveText('21.6 kg');
   const campaignUrl = page.url();
-  const campaignId = campaignUrl.split('/').pop()!;
-
-  // 3. Coordinator submits draft
   await page.getByRole('button', { name: 'Submit for approval' }).click();
-  await expect(page.getByText(/IN_REVIEW · v2/)).toBeVisible();
+  await expect(state).toHaveText('In review');
 
-  // 4. Approver signs in, verifies separate approval, and approves + reserves dates
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await page.getByRole('button', { name: 'Sign in as APPROVER' }).click();
-  await expect(page.getByTestId('signed-in-role')).toHaveText('APPROVER');
-
+  // 3. Approver verifies the separate order, then approves
+  await switchTo(page, 'Approver');
+  await expect(page.getByRole('button', { name: 'Approve and reserve dates' })).toHaveCount(0);
+  await expectAccessible(page, 'approver review');
   await page.getByRole('button', { name: 'Verify approval order' }).click();
-  await expect(page.getByText(/Status: VERIFIED/)).toBeVisible();
+  await page.getByRole('button', { name: 'Approve and reserve dates' }).click();
+  await expect(state).toHaveText('Approved');
 
-  await page.getByRole('button', { name: 'Approve & reserve dates' }).click();
-  await expect(page.getByText(/APPROVED · v3/)).toBeVisible();
-
-  // 5. Coordinator publishes all 7 passes
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await page.getByRole('button', { name: 'Sign in as COORDINATOR' }).click();
-
+  // 4. Coordinator publishes all 62 passes
+  await switchTo(page, 'Coordinator');
   await page.getByRole('button', { name: 'Publish all passes' }).click();
-  await expect(page.getByText(/PUBLISHED · v4/)).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Demo delivery previews (7)' })).toBeVisible();
+  await expect(state).toHaveText('Published');
+  await expect(page.getByRole('heading', { name: 'Family passes (62)' })).toBeVisible();
+  await expectAccessible(page, 'published campaign');
 
-  const firstPreviewCard = page.locator('article').filter({ hasText: 'SYN-BV-001' });
-  const groupedCode = (await firstPreviewCard.locator('code').textContent()) ?? '';
-  const passHref = (await firstPreviewCard.getByRole('link', { name: 'Open mobile pass preview' }).getAttribute('href')) ?? '';
+  // Slips for families without a phone print on their own, without the app around them
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.print-slip')).toHaveCount(62);
+  await expect(page.locator('.print-slip').first()).toBeVisible();
+  await expect(page.locator('#root')).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
+  await expect(page.locator('.print-slip').first()).toBeHidden();
+
+  await page.getByLabel('Find a student or code').fill('vi-03');
+  const card = page.getByRole('list', { name: 'Passes' }).getByRole('listitem').filter({
+    hasText: /^VI-03/,
+  });
+  const code = (await card.locator('code').textContent()) ?? '';
+  const passHref = (await card.getByRole('link', { name: /^Open/ }).getAttribute('href')) ?? '';
+  const whatsApp = new URL(
+    (await card.getByRole('link', { name: /^WhatsApp/ }).getAttribute('href')) ?? '',
+  );
+  expect(whatsApp.host).toBe('wa.me');
+  expect(whatsApp.searchParams.get('text')).toContain(code);
+  expect(whatsApp.searchParams.get('text')).toContain(passHref);
   expect(passHref).toMatch(/^\/pass#/);
 
-  // 6. Open mobile pass signed out at 360px, toggle Hindi, and load Hindi audio
+  // 5. The family opens the pass signed out, on a small phone
   const familyContext = await page.context().browser()!.newContext({
     viewport: { width: 360, height: 740 },
   });
-  const familyPage = await familyContext.newPage();
-  await familyPage.goto(`http://127.0.0.1:4173${passHref}`);
-  await expect(familyPage.getByText('Ready for pickup')).toBeVisible();
-  await expect(familyPage.getByText('300 g', { exact: true })).toBeVisible();
-  await expect(familyPage.getByText(groupedCode, { exact: true })).toBeVisible();
+  const family = await familyContext.newPage();
+  await family.goto(`http://127.0.0.1:4173${passHref}`);
+  await expect(family.getByText('Ready for pickup')).toBeVisible();
+  await expect(family.getByText('450 g', { exact: true })).toBeVisible();
+  await expect(family.getByText(code, { exact: true })).toBeVisible();
+  expect(
+    await family.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    ),
+  ).toBe(false);
+  await expectAccessible(family, 'family pass');
+  await family.getByRole('button', { name: 'हिन्दी' }).click();
+  await expect(family.getByText('पिकअप के लिए तैयार')).toBeVisible();
+  await expect(family.getByText(/सुबह कोहरा हो सकता है/)).toBeVisible();
+  await family.getByRole('button', { name: 'हिन्दी ऑडियो चलाएं' }).click();
+  await expect(family.locator('audio')).toHaveAttribute('src', /\/v1\/local-audio\/.*\.mp3$/);
 
-  const hasOverflow = await familyPage.evaluate(
-    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-  );
-  expect(hasOverflow).toBe(false);
+  // 6. Operator hands over the grain once
+  await switchTo(page, 'Operator');
+  await page.getByRole('link', { name: 'Open pickup station' }).click();
+  await page.locator('#pickup-code-input').fill(code);
+  await page.getByRole('button', { name: 'Check code' }).click();
+  await expectAccessible(page, 'pickup check');
+  await page.getByRole('button', { name: 'Confirm pickup (450 g)' }).click();
+  await expect(page.getByRole('heading', { name: 'Handover confirmed' })).toBeVisible();
+  await expectAccessible(page, 'pickup receipt');
 
-  await familyPage.getByRole('button', { name: 'हिन्दी' }).click();
-  await expect(familyPage.getByText('पिकअप के लिए तैयार')).toBeVisible();
-  await familyPage.getByRole('button', { name: 'हिन्दी ऑडियो चलाएं' }).click();
-  await expect(familyPage.locator('audio')).toHaveAttribute('src', /\/v1\/local-audio\/.*\.mp3$/);
+  await expect(page.getByTestId('pickup-tally')).toHaveText('1 of 62 families served');
+
+  // The same code cannot be used again, and the family's phone updates by itself
+  await page.getByRole('button', { name: 'Next family' }).click();
+  await expect(page.locator('#pickup-code-input')).toBeFocused();
+  await page.locator('#pickup-code-input').fill(code);
+  await page.getByRole('button', { name: 'Check code' }).click();
+  await expect(page.getByRole('heading', { name: 'Already collected' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Confirm pickup/ })).toHaveCount(0);
+  await expect(family.getByText('खाद्यान्न प्राप्त हो चुका है')).toBeVisible({ timeout: 15_000 });
   await familyContext.close();
 
-  // 7. Operator signs in, checks code, confirms handover, and sees duplicate blocked
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await page.getByRole('button', { name: 'Sign in as OPERATOR' }).click();
-  await page.goto(`/staff/campaigns/${encodeURIComponent(campaignId)}/pickup`);
+  // 7. The approver cannot close early; the coordinator's report reconciles
+  await page.goto(campaignUrl);
+  await switchTo(page, 'Approver');
+  await expect(page.getByText(/You can close this campaign after/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close campaign' })).toHaveCount(0);
 
-  await page.locator('#pickup-code-input').fill(groupedCode);
-  await page.getByRole('button', { name: 'Check code' }).click();
-  await expect(page.getByText('SYN-BV-001 · 300 g')).toBeVisible();
-
-  await page.getByRole('button', { name: 'Confirm pickup (300 g)' }).click();
-  await expect(page.getByText('Handover Confirmed')).toBeVisible();
-
-  // Re-checking the same code shows COLLECTED and no redeem button
-  await page.getByRole('button', { name: 'Check code' }).click();
-  await expect(page.getByText('COLLECTED')).toBeVisible();
-  await expect(page.getByRole('button', { name: /Confirm pickup/ })).toHaveCount(0);
-
-  // 8. Coordinator inspects reconciled report and downloads CSV
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await page.getByRole('button', { name: 'Sign in as COORDINATOR' }).click();
-  await page.goto(`/staff/campaigns/${encodeURIComponent(campaignId)}`);
-
-  await expect(page.getByText(/Issued: 7 · Collected: 1 · Uncollected: 6/)).toBeVisible();
-  await expect(page.getByText(/Collected grain: 300 g/)).toBeVisible();
-
+  await switchTo(page, 'Coordinator');
+  await expect(page.getByRole('heading', { name: '1 of 62 families collected' })).toBeVisible();
+  await expect(page.getByTestId('grain-collected')).toHaveText('450 g');
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download CSV report' }).click();
-  const download = await downloadPromise;
-  const csvPath = await download.path();
-  const csvText = readFileSync(csvPath!, 'utf8');
-  expect(csvText).toContain('"SYN-BV-001"');
-  expect(csvText).toContain('"COLLECTED"');
-  expect(csvText).not.toContain(groupedCode.replace(/\s+/g, ''));
+  const csv = readFileSync((await (await downloadPromise).path())!, 'utf8');
+  expect(csv).toContain('"VI-03"');
+  expect(csv).toContain('"COLLECTED"');
+  expect(csv).not.toContain(code.replace(/\s+/g, ''));
 });

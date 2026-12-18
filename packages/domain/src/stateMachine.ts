@@ -234,6 +234,12 @@ export function transitionCampaign(input: TransitionCampaignInput): TransitionCa
   }
 
   // action === 'close'
+  if (Date.parse(nowUtc) < Date.parse(campaign.pickupWindow.endsAt)) {
+    throw new DomainError(
+      'INVALID_STATE_TRANSITION',
+      'This campaign can only be closed after its pickup window ends. To stop pickups now, cancel it instead.',
+    );
+  }
   return {
     campaign: {
       ...campaign,

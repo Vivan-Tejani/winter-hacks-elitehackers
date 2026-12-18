@@ -1,0 +1,35 @@
+{
+  "policyId": "policy-demo-winter",
+  "jurisdiction": "DEMO-DIST-SIM",
+  "version": 1,
+  "sourceReference": "Ministry foodgrain norms (100g/150g) & historical May 2025 material-cost revision reference (₹6.78 / ₹10.17)",
+  "sourceAnnotation": "Prototype sample policy: 100 g/day for Bal Vatika and Primary (Classes I-V), 150 g/day for Upper Primary (Classes VI-VIII). Material cost values are historical May 2025 reference figures for demo ledger illustration only, not an active payable rate.",
+  "effectiveFrom": "2026-01-01",
+  "effectiveTo": "2027-03-31",
+  "permittedSchoolTypes": [
+    "PRIMARY",
+    "UPPER_PRIMARY",
+    "COMPOSITE"
+  ],
+  "permittedBands": [
+    "BAL_VATIKA",
+    "PRIMARY",
+    "UPPER_PRIMARY"
+  ],
+  "ratesByBand": {
+    "BAL_VATIKA": {
+      "gramsPerDay": 100,
+      "paisePerDay": 678
+    },
+    "PRIMARY": {
+      "gramsPerDay": 100,
+      "paisePerDay": 678
+    },
+    "UPPER_PRIMARY": {
+      "gramsPerDay": 150,
+      "paisePerDay": 1017
+    }
+  },
+  "materialCostType": "SAMPLE_REFERENCE",
+  "isDemo": true
+}

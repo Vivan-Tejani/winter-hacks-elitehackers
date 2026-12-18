@@ -43,11 +43,16 @@ export async function apiFetch<T>(
     bodyString = JSON.stringify(options.body);
   }
 
-  const res = await fetch(`${getApiOrigin()}${path}`, {
-    method: options.method ?? 'GET',
-    headers,
-    ...(bodyString !== undefined ? { body: bodyString } : {}),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${getApiOrigin()}${path}`, {
+      method: options.method ?? 'GET',
+      headers,
+      ...(bodyString !== undefined ? { body: bodyString } : {}),
+    });
+  } catch {
+    throw new Error('Cannot reach the server. Check your connection and try again.');
+  }
 
   const text = await res.text();
   const parsed = text.length > 0 ? (JSON.parse(text) as unknown) : {};
