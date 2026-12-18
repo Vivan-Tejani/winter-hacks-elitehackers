@@ -5,6 +5,7 @@ import { formatPickupWindow } from '@poshanpass/domain/pickupWindow';
 import { getAuthMode } from '../auth/staffAuth.js';
 import { apiFetch, getApiOrigin } from '../api/client.js';
 import { FAMILY_PASS_COPY, type SupportedLanguage } from '../i18n/copy.js';
+import { WinterBackdrop } from '../components/WinterBackdrop.js';
 import { PassTicket } from '../components/PassTicket.js';
 import { isWinter } from '../lib/ist.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
@@ -167,6 +168,7 @@ export function FamilyPassPage() {
 
   return (
     <div className={styles.page}>
+      <WinterBackdrop snow={false} />
       <main className={styles.container} aria-labelledby="family-pass-title">
         <div className={styles.topBar}>
           <h1 id="family-pass-title" className={styles.title} lang={lang}>

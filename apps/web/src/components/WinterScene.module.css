@@ -4,13 +4,70 @@
   width: 100%;
   height: max(21rem, 25vw);
   /* Fades into the dusk behind it, so text above stays on dark sky at any width. */
-  mask-image: linear-gradient(transparent, #000 35%);
+  mask-image: linear-gradient(transparent 20%, #000 48%);
   pointer-events: none;
 }
 
 @media (max-width: 859px) {
   .scene {
     height: 20rem;
+  }
+}
+
+/* Sits behind the top of staff and family pages and fades into the page colour. */
+.backdrop {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 24rem;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 45%, transparent);
+  pointer-events: none;
+}
+
+.backdrop svg {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  height: max(13rem, 18vw);
+  /* Faint on the left, where page titles sit; gone at the bottom, so there is no edge. */
+  mask-image: linear-gradient(90deg, rgb(0 0 0 / 30%) 30%, #000 75%), linear-gradient(#000 65%, transparent);
+  mask-composite: intersect;
+}
+
+.treeline {
+  display: block;
+  width: 100%;
+  height: max(6rem, 9vw);
+  margin-bottom: -1px;
+  pointer-events: none;
+}
+
+.flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: flicker 1.7s ease-in-out infinite alternate;
+}
+
+@keyframes flicker {
+  40% {
+    transform: scale(0.9, 1.08);
+  }
+
+  to {
+    transform: scale(1.06, 0.92);
+  }
+}
+
+:global(html[data-still]) .drift,
+:global(html[data-still]) .driftSlow,
+:global(html[data-still]) .flame {
+  animation-play-state: paused;
+}
+
+@media print {
+  .backdrop,
+  .treeline {
+    display: none;
   }
 }
 
@@ -35,7 +92,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .drift,
-  .driftSlow {
+  .driftSlow,
+  .flame {
     animation: none;
   }
 }

@@ -1,10 +1,12 @@
 .page {
+  position: relative;
   min-height: 100vh;
   padding: var(--space-4);
-  background: linear-gradient(180deg, #c9dae7, #e8eff5 45%, #f7eee3);
+  background: linear-gradient(180deg, #bfd2e1, #e8eff5 24rem);
 }
 
 .container {
+  position: relative;
   max-width: 27.5rem;
   margin: 0 auto;
   display: flex;

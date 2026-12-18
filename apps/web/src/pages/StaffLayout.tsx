@@ -14,6 +14,7 @@ import {
   type StaffSession,
 } from '../auth/staffAuth.js';
 import { Logo } from '../components/Logo.js';
+import { WinterBackdrop, WinterTreeline } from '../components/WinterBackdrop.js';
 import { WinterScene } from '../components/WinterScene.js';
 import { SiteFooter } from '../components/SiteFooter.js';
 import { ROLE_LABELS } from '../lib/format.js';
@@ -87,6 +88,7 @@ export function StaffLayout() {
         <a href="#main" className={styles.skipLink}>
           Skip to main content
         </a>
+        {session && <WinterBackdrop />}
         <header className={styles.header}>
           <div className={styles.headerInner}>
             <Link to="/staff" className={styles.brand}>
@@ -179,6 +181,7 @@ export function StaffLayout() {
             </section>
           )}
         </main>
+        {session && <WinterTreeline />}
         <SiteFooter />
       </div>
     </StaffAuthContext.Provider>

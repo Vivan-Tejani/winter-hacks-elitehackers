@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Logo } from '../components/Logo.js';
+import { Snow } from '../components/Snow.js';
+import { WinterTreeline } from '../components/WinterBackdrop.js';
 import { WinterScene } from '../components/WinterScene.js';
 import { SiteFooter } from '../components/SiteFooter.js';
 import { PassTicket } from '../components/PassTicket.js';
@@ -9,10 +11,26 @@ import styles from './Home.module.css';
 import staffStyles from './StaffShell.module.css';
 
 const FLOW = [
-  ['Upload', 'The school uploads its closure notice. The app reads it in English or Hindi.'],
-  ['Approve', 'A district officer checks a separate approval order and signs off the plan.'],
-  ['Share', 'Each family gets a pass with the amount, place, time and a code, read aloud in Hindi.'],
-  ['Collect', 'The counter confirms each handover once. The school sees every gram accounted for.'],
+  [
+    'Upload',
+    'The school uploads its closure notice. The app reads it in English or Hindi.',
+    'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6',
+  ],
+  [
+    'Approve',
+    'A district officer checks a separate approval order and signs off the plan.',
+    'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2.2 2.2L15.5 10',
+  ],
+  [
+    'Share',
+    'Each family gets a pass with the amount, place, time and a code, read aloud in Hindi.',
+    'M8 2.5h8a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM9.5 8h5M9.5 11.5h5M11 18h2',
+  ],
+  [
+    'Collect',
+    'The counter confirms each handover once. The school sees every gram accounted for.',
+    'M8 4h8l-2 4c4 2 5 6 5 9 0 3-2 4-4 4H9c-2 0-4-1-4-4 0-3 1-7 5-9zM10 8h4M12 18v-5M12 15l-2.5-1.5M12 15l2.5-1.5',
+  ],
 ] as const;
 
 const SERVICES = [
@@ -83,8 +101,11 @@ export function HomePage() {
       <section className={styles.section} aria-labelledby="flow-heading">
         <h2 id="flow-heading">From notice to pickup</h2>
         <ol className={styles.flow}>
-          {FLOW.map(([title, text]) => (
+          {FLOW.map(([title, text, icon]) => (
             <li key={title}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d={icon} />
+              </svg>
               <h3>{title}</h3>
               <p>{text}</p>
             </li>
@@ -92,7 +113,9 @@ export function HomePage() {
         </ol>
       </section>
 
-      <section className={styles.section} aria-labelledby="aws-heading">
+      <section className={styles.night} aria-labelledby="aws-heading">
+        <Snow />
+        <div className={styles.section}>
         <h2 id="aws-heading">Built on AWS</h2>
         <dl className={styles.services}>
           {SERVICES.map(([name, job]) => (
@@ -102,6 +125,8 @@ export function HomePage() {
             </div>
           ))}
         </dl>
+        </div>
+        <WinterTreeline onDark />
       </section>
     </main>
     <SiteFooter />

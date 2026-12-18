@@ -1,3 +1,4 @@
+import { Snow } from './Snow.js';
 import styles from './WinterScene.module.css';
 
 const TREE =
@@ -32,6 +33,8 @@ function Person({ x, y, scale, bag }: { x: number; y: number; scale: number; bag
 /** A foggy winter dawn on the plains: cold sky, low sun, one lit school. Decorative. */
 export function WinterScene() {
   return (
+    <>
+    <Snow />
     <svg
       className={styles.scene}
       viewBox="0 0 1440 460"
@@ -67,6 +70,12 @@ export function WinterScene() {
       <circle cx="560" cy="262" r="260" fill="url(#ws-glow)" />
       <circle cx="560" cy="262" r="27" fill="#fff1d8" opacity=".92" />
 
+      {/* The Himalaya, seen from the plains on a clear cold morning */}
+      <g transform="translate(0 102)" opacity=".8">
+        <path d="M0 210L90 150 150 178 250 92 330 158 400 122 490 186 570 148 650 190 760 104 850 168 930 120 1010 172 1120 70 1220 150 1290 112 1440 190V260H0z" fill="#6f8fa9" />
+        <path d="M250 92l-37 32 16-3 12 12 14-13 13 14 12-9 7 6zM760 104l-36 28 15-2 13 11 12-12 14 13 11-10 13 8zM1120 70l-44 41 19-5 14 14 14-15 16 17 12-12 17 7zM400 122l-24 19 13-2 9 8 10-8 14 3zM930 120l-26 23 14-3 10 9 11-9 18 4zM90 150l-27 18 15-1 10 8 12-9 16 3zM1290 112l-27 23 14-2 11 9 11-9 22 3z" fill="#f4f8fb" />
+      </g>
+
       {/* Far tree lines fade into the fog */}
       <path
         d="M0 322c60-16 110-8 170-18s120-22 190-10 120 14 200 4 150-20 230-8 140 12 220 0 160-16 230-4 130 10 200 2v172H0z"
@@ -97,6 +106,11 @@ export function WinterScene() {
         <path d="M0 14h224v62H0z" fill="#4d6b84" />
         <path d="M-7 6h238v10H-7z" fill="#3b576f" />
         <path d="M82-13h60v20H82z" fill="#3b576f" />
+        {/* Snow along the roof */}
+        <path
+          d="M-9 8c0-5 4-7 10-6s14-3 24-1 20-2 32 0 16-2 23 0v7c-6 3-12-1-18 1s-14 2-20-1-16 3-24 1-18 2-27-1zM144 8V1c10-2 18 1 28 0s18-2 28 0 18-2 26 0 8 3 7 7c-8 3-16 0-24 2s-16-2-26 0-24-2-39-2zM78-12c0-5 8-6 16-6s24-2 36 0 16 1 16 6c-10 3-20-1-32 1s-24-1-36-1z"
+          fill="#f7fafc"
+        />
         <text
           x="112"
           y="2"
@@ -126,6 +140,15 @@ export function WinterScene() {
       <Person x={704} y={402} scale={0.92} bag />
       <Person x={686} y={402} scale={0.6} />
       <Person x={806} y={404} scale={0.95} bag />
+      {/* People warming up at a bonfire */}
+      <ellipse cx="500" cy="396" rx="74" ry="34" fill="url(#ws-glow)" />
+      <path d="M486 407l28-6M486 401l28 6" stroke="#4a3527" strokeWidth="4" strokeLinecap="round" />
+      <g className={styles.flame}>
+        <path d="M500 372c3 9 12 13 11 23-1 6-5 9-11 9s-11-4-11-10c0-9 9-12 11-22z" fill="#ef8f35" />
+        <path d="M500 384c2 5 6 7 6 12 0 5-3 7-6 7s-6-2-6-6c0-5 4-8 6-13z" fill="#ffe09a" />
+      </g>
+      <Person x={456} y={406} scale={0.96} />
+      <Person x={474} y={404} scale={0.6} />
       <Person x={548} y={406} scale={1} />
       <Person x={568} y={406} scale={0.64} />
 
@@ -135,5 +158,6 @@ export function WinterScene() {
         <ellipse cx="1290" cy="404" rx="300" ry="16" opacity=".85" />
       </g>
     </svg>
+    </>
   );
 }

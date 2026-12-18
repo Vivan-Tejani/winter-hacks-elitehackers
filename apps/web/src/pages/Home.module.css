@@ -65,6 +65,23 @@
   color: #eef3f9;
 }
 
+/* A soft patch of sky colour hides flakes that pass behind white text. */
+.hero h1,
+.lead,
+.sample > p {
+  background-color: rgb(29 58 92 / 82%);
+  box-shadow: 0 0 0.75rem 0.5rem rgb(29 58 92 / 82%);
+}
+
+.night h2,
+.night .services dt,
+.night .services dd {
+  justify-self: start;
+  width: fit-content;
+  background-color: rgb(29 58 92 / 82%);
+  box-shadow: 0 0 0.5rem 0.25rem rgb(29 58 92 / 82%);
+}
+
 .sample {
   width: 100%;
   max-width: 20rem;
@@ -96,9 +113,6 @@
   padding: var(--space-7) var(--space-4) 0;
 }
 
-.section:last-child {
-  padding-bottom: var(--space-7);
-}
 
 .section h2 {
   font-size: 1.75rem;
@@ -127,7 +141,7 @@
   margin: var(--space-5) 0 0;
   padding: 0;
   display: grid;
-  gap: var(--space-5);
+  gap: var(--space-4);
 }
 
 @media (min-width: 560px) {
@@ -144,8 +158,43 @@
 
 .flow li {
   counter-increment: flow;
-  border-top: 0.25rem solid var(--color-marigold);
-  padding-top: var(--space-3);
+  position: relative;
+  padding: var(--space-5);
+  border: 1px solid #fff;
+  border-radius: var(--radius-md);
+  background: linear-gradient(170deg, #fff, #f3f8fc);
+  box-shadow: var(--shadow-soft);
+}
+
+.flow svg {
+  width: 3rem;
+  height: 3rem;
+  padding: 0.7rem;
+  margin-bottom: var(--space-3);
+  border-radius: var(--radius-md);
+  background: linear-gradient(165deg, #1d3a5c, #2f5a7e);
+  fill: none;
+  stroke: var(--color-marigold);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* A winter night closes the page */
+.night {
+  position: relative;
+  margin-top: var(--space-7);
+  background: linear-gradient(180deg, #193251, #1d3a5c 30%, #1d3a5c 65%, #3b6183);
+  color: #fff;
+}
+
+.night .section {
+  position: relative;
+  padding-bottom: var(--space-6);
+}
+
+.night .services div {
+  border-color: rgb(255 255 255 / 22%);
 }
 
 .flow h3::before {
