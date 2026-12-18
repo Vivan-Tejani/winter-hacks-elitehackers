@@ -6,7 +6,7 @@
 
 /* Every size below is in rem, so text, spacing and columns grow together on large screens. */
 html {
-  font-size: clamp(100%, 0.5rem + 0.55vw, 137.5%);
+  font-size: clamp(100%, 0.875rem + 0.2vw, 115%);
 }
 
 html,
@@ -31,6 +31,8 @@ h3 {
   line-height: 1.2;
   margin: 0;
   text-wrap: balance;
+  letter-spacing: -0.035em;
+  font-weight: 710;
 }
 
 h1 {
@@ -43,6 +45,11 @@ h2 {
 
 h3 {
   font-size: 1.1rem;
+}
+
+:lang(hi) {
+  font-family: 'Mukta', 'Noto Sans Devanagari', 'Nirmala UI', sans-serif;
+  letter-spacing: normal;
 }
 
 p {

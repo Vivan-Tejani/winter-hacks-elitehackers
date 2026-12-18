@@ -1,9 +1,18 @@
 .shell {
   position: relative;
   min-height: 100vh;
-  background: var(--mist);
+  background: var(--color-bg);
   display: flex;
   flex-direction: column;
+}
+
+.staffScenery {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 12rem;
+  mask-image: linear-gradient(#000 50%, transparent);
+  overflow: hidden;
+  pointer-events: none;
 }
 
 .header {
@@ -28,7 +37,9 @@
   align-items: center;
   gap: var(--space-2);
   font-family: var(--font-display);
-  font-size: 1.35rem;
+  font-size: 1.15rem;
+  font-weight: 750;
+  letter-spacing: -0.035em;
   text-decoration: none;
   color: inherit;
 }
@@ -170,7 +181,7 @@
 
 .card {
   background-color: var(--color-surface);
-  border: 1px solid #dde6ee;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-soft);
   padding: var(--space-5);
@@ -399,7 +410,8 @@
 }
 
 .nextPanel {
-  background: var(--dusk);
+  background: var(--color-primary);
+  border-inline-start: 0.25rem solid var(--color-marigold);
   color: var(--color-primary-contrast);
   border-radius: var(--radius-md);
   padding: var(--space-5);
@@ -894,3 +906,26 @@ fieldset.formGroup {
 .noWrap {
   white-space: nowrap;
 }
+
+.stockMetrics {
+  margin: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: var(--space-3);
+}
+
+.stockMetrics > div {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.stockMetrics dd {
+  margin: var(--space-1) 0 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stockMetrics > .warnBox { border-color: #c09554; }

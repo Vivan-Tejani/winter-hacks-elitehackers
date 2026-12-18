@@ -91,7 +91,7 @@ export function StaffLayout() {
         <a href="#main" className={styles.skipLink}>
           Skip to main content
         </a>
-        {session && <WinterBackdrop />}
+        {session && <div className={styles.staffScenery} aria-hidden="true"><WinterBackdrop fog={false} /></div>}
         <header className={styles.header}>
           <div className={styles.headerInner}>
             <Link to="/staff" className={styles.brand}>

@@ -443,8 +443,11 @@ function RecoveryCard({
       </div>
       {row.receipt && (
         <section className={`${styles.successBox} ${ui.receipt}`} aria-label="Recovery receipt">
-          <h3>Recovery pickup complete</h3>
-          <p><strong>{formatGrams(row.grainGrams)}</strong> handed over</p>
+          <div className={ui.receiptHead}>
+            <h3>Recovery pickup complete</h3>
+            <span className={ui.receiptStamp}>Collected</span>
+          </div>
+          <p className={ui.receiptAmount}>{formatGrams(row.grainGrams)} <span>handed over</span></p>
           <p>Collected {formatIst(row.receipt.collectedAt)}</p>
           <p>Receipt <code>{row.receipt.receiptId}</code></p>
         </section>

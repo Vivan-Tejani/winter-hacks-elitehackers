@@ -42,13 +42,19 @@ export function StockPanel({ token, siteId, canRecord, requiredGrams, refresh, c
     <section className={`${styles.card} ${styles.cardStack}`} aria-label="Foodgrain stock">
       <h2>Foodgrain stock</h2>
       {balance && (
-        <p>{formatGrams(balance.availableGrams)} available · {formatGrams(balance.reservedGrams)} reserved · {formatGrams(balance.distributedGrams)} handed out</p>
-      )}
-      {balance && requiredGrams !== undefined && shortfall !== null && (
-        <div className={shortfall > 0 ? styles.warnBox : styles.successBox}>
-          <strong>{shortfall > 0 ? `${formatGrams(shortfall)} short` : 'Enough stock to issue passes'}</strong>
-          <p>{formatGrams(requiredGrams)} required · {formatGrams(balance.availableGrams)} available</p>
-        </div>
+        <dl className={styles.stockMetrics}>
+          {requiredGrams !== undefined && <div><dt>Required</dt><dd>{formatGrams(requiredGrams)}</dd></div>}
+          <div><dt>Available</dt><dd>{formatGrams(balance.availableGrams)}</dd></div>
+          {shortfall === null ? <>
+            <div><dt>Reserved</dt><dd>{formatGrams(balance.reservedGrams)}</dd></div>
+            <div><dt>Handed out</dt><dd>{formatGrams(balance.distributedGrams)}</dd></div>
+          </> : (
+            <div className={shortfall > 0 ? styles.warnBox : styles.successBox}>
+              <dt>{shortfall > 0 ? 'Shortfall' : 'Stock status'}</dt>
+              <dd>{shortfall > 0 ? formatGrams(shortfall) : 'Ready'}</dd>
+            </div>
+          )}
+        </dl>
       )}
       {((canRecord && !adding) || children) && (
         <div className={styles.nav}>

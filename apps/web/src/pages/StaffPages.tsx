@@ -42,6 +42,7 @@ export function StaffHomePage() {
   const [campaigns, setCampaigns] = useState<Campaign[] | null>(null);
   const [hasMoreCampaigns, setHasMoreCampaigns] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
     if (!session) {
@@ -76,7 +77,7 @@ export function StaffHomePage() {
     return () => {
       cancelled = true;
     };
-  }, [session]);
+  }, [session, loadAttempt]);
 
   const active = campaigns?.filter((c) => !FINISHED.has(c.state)) ?? [];
   const past = campaigns?.filter((c) => FINISHED.has(c.state)) ?? [];
@@ -86,7 +87,7 @@ export function StaffHomePage() {
       <div className={styles.pageHead}>
         <div>
           <h1 id="staff-home-heading">Campaigns</h1>
-          <p className={styles.muted}>{me?.school?.displayName ?? 'Loading your school…'}</p>
+          <p className={styles.muted}>{me?.school?.displayName ?? (error ? 'School details unavailable' : 'Loading your school…')}</p>
         </div>
         {session?.role === 'COORDINATOR' && (
           <div className={styles.nav}>
@@ -102,7 +103,10 @@ export function StaffHomePage() {
 
       {error && (
         <div className={styles.errorBox} role="alert">
-          {error}
+          <p>{error}</p>
+          <button type="button" className={styles.buttonSecondary} onClick={() => setLoadAttempt(attempt => attempt + 1)}>
+            Retry
+          </button>
         </div>
       )}
 
@@ -120,6 +124,37 @@ export function StaffHomePage() {
           </p>
         </div>
       )}
+
+      {session?.role !== 'OPERATOR' && past.length > 0 && active.length === 0 && !hasMoreCampaigns && (
+        <p className={styles.muted}>No active campaigns.</p>
+      )}
+
+      {active.map((camp) => {
+        const isOperator = session?.role === 'OPERATOR';
+        return (
+          <article key={camp.campaignId} className={`${styles.card} ${styles.stack}`}>
+            <div className={styles.campaignRow}>
+              <div>
+                <StatePill state={camp.state} />
+                <h2>{campaignTitle(camp)}</h2>
+                <p className={styles.muted}>
+                  {camp.snapshot?.totalStudents ?? 0} students,{' '}
+                  {formatGrams(camp.snapshot?.totalPlannedGrainGrams ?? 0)} of foodgrain. Pickup{' '}
+                  {formatIst(camp.pickupWindow.startsAt)}.
+                </p>
+                {session && <p>{nextStep(camp, session.role, Date.now())}</p>}
+              </div>
+              <Link
+                className={styles.buttonSecondary}
+                to={`/staff/campaigns/${encodeURIComponent(camp.campaignId)}${isOperator ? '/pickup' : ''}`}
+              >
+                {isOperator ? 'Open pickup station' : 'Open campaign'}
+              </Link>
+            </div>
+            <CampaignSteps state={camp.state} />
+          </article>
+        );
+      })}
 
       {campaigns?.some((c) => c.issuedCount > 0) && session?.role !== 'OPERATOR' && (
         <section className={styles.card} aria-label="Totals so far">
@@ -157,37 +192,6 @@ export function StaffHomePage() {
       )}
 
       {session && me && session.role === me.staff.role && <StaffTasks session={session} />}
-
-      {session?.role !== 'OPERATOR' && past.length > 0 && active.length === 0 && !hasMoreCampaigns && (
-        <p className={styles.muted}>No active campaigns.</p>
-      )}
-
-      {active.map((camp) => {
-        const isOperator = session?.role === 'OPERATOR';
-        return (
-          <article key={camp.campaignId} className={`${styles.card} ${styles.stack}`}>
-            <div className={styles.campaignRow}>
-              <div>
-                <StatePill state={camp.state} />
-                <h2>{campaignTitle(camp)}</h2>
-                <p className={styles.muted}>
-                  {camp.snapshot?.totalStudents ?? 0} students,{' '}
-                  {formatGrams(camp.snapshot?.totalPlannedGrainGrams ?? 0)} of foodgrain. Pickup{' '}
-                  {formatIst(camp.pickupWindow.startsAt)}.
-                </p>
-                {session && <p>{nextStep(camp, session.role, Date.now())}</p>}
-              </div>
-              <Link
-                className={styles.buttonSecondary}
-                to={`/staff/campaigns/${encodeURIComponent(camp.campaignId)}${isOperator ? '/pickup' : ''}`}
-              >
-                {isOperator ? 'Open pickup station' : 'Open campaign'}
-              </Link>
-            </div>
-            <CampaignSteps state={camp.state} />
-          </article>
-        );
-      })}
 
       {past.length > 0 && (
         <section className={styles.card} aria-labelledby="past-heading">

@@ -55,7 +55,7 @@ export function HomePage() {
           </p>
           <div className={styles.heroGrid}>
             <div>
-              <h1>Cold wave closes the school. The grain still gets home.</h1>
+              <h1>Cold wave closes the school. <em>The grain still gets home.</em></h1>
               <p className={styles.lead}>
                 When winter shuts a school, children miss the meal they count on. PoshanPass turns an
                 approved food distribution into a pickup pass every family can read, hear and use.

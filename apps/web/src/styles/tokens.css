@@ -1,17 +1,17 @@
 :root {
-  --font-sans: 'Mukta', 'Noto Sans Devanagari', 'Nirmala UI', system-ui, sans-serif;
-  --font-display: 'Baloo 2', 'Mukta', 'Nirmala UI', system-ui, sans-serif;
+  --font-sans: system-ui, 'Mukta', 'Noto Sans Devanagari', 'Nirmala UI', sans-serif;
+  --font-display: var(--font-sans);
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 
   /* Foggy winter dawn: cold mist and dusk blue, one warm lamp */
-  --color-bg: #e8eff5;
+  --color-bg: #ecf0f2;
   --color-surface: #ffffff;
   --color-surface-muted: #f3f7fa;
   --color-border: #cfdbe6;
   --color-text: #1c2b40;
   --color-text-muted: #42536a;
   --color-control-border: #6f8097;
-  --color-primary: #1d3a5c;
+  --color-primary: #234259;
   --color-primary-hover: #2b5376;
   --color-primary-contrast: #ffffff;
   --color-marigold: #f5b548;
@@ -31,7 +31,7 @@
   --dusk: radial-gradient(circle at calc(100% - 3.5rem) 3.5rem, rgb(255 205 130 / 42%) 1.5rem, rgb(255 205 130 / 20%) 1.75rem, rgb(255 205 130 / 7%) 4.5rem, transparent 8rem),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 120' preserveAspectRatio='none'%3E%3Cpath d='M0 62c120-34 220-26 340-12s230 10 350-10 260-30 510 4v76H0z' fill='%23274d70' fill-opacity='.5'/%3E%3Cpath d='M0 92c150-26 280-12 420-8s250-16 400-18 250 12 380 8v46H0z' fill='%23274d70'/%3E%3C/svg%3E") bottom / 100% 70% no-repeat, linear-gradient(165deg, #1d3a5c, #2f5a7e);
   --mist: linear-gradient(180deg, #bfd2e1, #e8eff5 24rem);
-  --shadow-soft: 0 1px 2px rgb(29 58 92 / 5%), 0 10px 28px rgb(29 58 92 / 7%);
+  --shadow-soft: 0 2px 5px rgb(22 43 63 / 6%);
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;

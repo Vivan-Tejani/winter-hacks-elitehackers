@@ -55,6 +55,39 @@
 }
 .receipt {
   overflow-wrap: anywhere;
+  background: #f9fbf7;
+  border: 1px solid #a7bfb1;
+  border-inline-start: 0.25rem solid var(--color-ok);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.receiptHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px dashed #a7bfb1;
+}
+
+.receiptStamp {
+  padding: 0.15rem var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.receiptAmount {
+  font-size: 2rem;
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.receiptAmount span {
+  font-size: 1rem;
+  font-weight: 500;
 }
 @media (max-width: 480px) {
   .form button {

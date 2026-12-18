@@ -247,6 +247,9 @@ export function FamilyPassPage({ sample = false }: { sample?: boolean }) {
                   disabled={audioLoading}
                   className={styles.audioButton}
                 >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M4 9v6h4l5 4V5L8 9H4m12 0a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" />
+                  </svg>
                   {audioLoading
                     ? copy.loadingAudio
                     : audioFailed
