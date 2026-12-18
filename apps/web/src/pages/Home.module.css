@@ -1,0 +1,145 @@
+.hero {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--color-primary);
+  color: var(--color-primary-contrast);
+}
+
+.heroInner {
+  max-width: 1080px;
+  margin: 0 auto;
+  position: relative;
+  padding: var(--space-4) var(--space-4) 215px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+}
+
+.brand img {
+  outline: 1px solid rgb(255 255 255 / 25%);
+  border-radius: var(--radius-sm);
+}
+
+.heroGrid {
+  display: grid;
+  gap: var(--space-6);
+  align-items: center;
+  margin-top: var(--space-6);
+}
+
+@media (min-width: 860px) {
+  .heroGrid {
+    grid-template-columns: 1.25fr 1fr;
+    gap: var(--space-7);
+  }
+}
+
+.hero h1 {
+  font-size: clamp(2.3rem, 6vw, 3.75rem);
+  line-height: 1.08;
+}
+
+.lead {
+  margin: var(--space-4) 0 var(--space-5);
+  max-width: 34rem;
+  font-size: 1.2rem;
+  color: #dfe6f5;
+}
+
+.sample {
+  width: 100%;
+  max-width: 350px;
+  margin: 0 auto;
+  color: var(--color-text);
+}
+
+/* Lifts the ticket off the dusk sky */
+.sample section {
+  outline: 1px solid rgb(255 255 255 / 30%);
+  box-shadow: 0 24px 60px rgb(13 32 54 / 35%);
+}
+
+.sample > p {
+  margin-bottom: var(--space-2);
+  text-align: center;
+  color: #d3dcf0;
+}
+
+.section {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: var(--space-7) var(--space-4) 0;
+}
+
+.section:last-child {
+  padding-bottom: var(--space-7);
+}
+
+.section h2 {
+  font-size: 1.9rem;
+}
+
+.why {
+  display: grid;
+  gap: var(--space-4) var(--space-7);
+}
+
+.why > div {
+  display: grid;
+  gap: var(--space-4);
+  font-size: 1.15rem;
+}
+
+@media (min-width: 860px) {
+  .why {
+    grid-template-columns: 1fr 1.25fr;
+  }
+}
+
+.flow {
+  list-style: none;
+  counter-reset: flow;
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-5);
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.flow li {
+  counter-increment: flow;
+  border-top: 5px solid var(--color-marigold);
+  padding-top: var(--space-3);
+}
+
+.flow h3::before {
+  content: counter(flow) '. ';
+}
+
+.services {
+  margin: var(--space-5) 0 0;
+  display: grid;
+  gap: 0 var(--space-6);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+}
+
+.services div {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.services dt {
+  font-weight: 700;
+}
+
+.services dd {
+  margin: 0;
+}

@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
+import type { StaffRole } from '@poshanpass/domain';
 import { Link, Outlet } from 'react-router-dom';
 import {
   buildCognitoLogoutUrl,
@@ -12,6 +13,10 @@ import {
   type DemoAccountOption,
   type StaffSession,
 } from '../auth/staffAuth.js';
+import { Logo } from '../components/Logo.js';
+import { WinterScene } from '../components/WinterScene.js';
+import { SiteFooter } from '../components/SiteFooter.js';
+import { ROLE_LABELS } from '../lib/format.js';
 import styles from './StaffShell.module.css';
 
 interface StaffAuthContextValue {
@@ -29,6 +34,13 @@ export function useStaffAuth(): StaffAuthContextValue {
   }
   return ctx;
 }
+
+const ROLE_TASKS: Record<StaffRole, string> = {
+  COORDINATOR:
+    'Works at the school. Uploads the closure notice, plans the pickup and publishes the passes.',
+  APPROVER: 'Works for the district. Checks both documents, then approves or returns the plan.',
+  OPERATOR: 'Stands at the pickup counter. Checks each code and confirms the handover.',
+};
 
 export function StaffLayout() {
   const [session, setSession] = useState<StaffSession | null>(() => loadStaffSession());
@@ -71,76 +83,88 @@ export function StaffLayout() {
     <StaffAuthContext.Provider
       value={{ session, signInDemo: handleSignInDemo, signOut: handleSignOut }}
     >
-      <div className={styles.shell}>
+      <div className={`${styles.shell} ${session ? '' : styles.dusk}`}>
+        <a href="#main" className={styles.skipLink}>
+          Skip to main content
+        </a>
         <header className={styles.header}>
           <div className={styles.headerInner}>
             <Link to="/staff" className={styles.brand}>
-              PoshanPass Staff Workspace
+              <Logo />
+              PoshanPass
             </Link>
-            <nav className={styles.nav} aria-label="Staff navigation">
-              <Link to="/staff" className={styles.navLink}>
-                Campaigns
-              </Link>
-              {(!session || session.role === 'COORDINATOR') && (
-                <Link to="/staff/notices/new" className={styles.navLink}>
-                  New notice
-                </Link>
-              )}
-              <Link to="/staff/campaigns/demo-campaign" className={styles.navLink}>
-                Sample campaign
-              </Link>
-              {(!session || session.role === 'OPERATOR') && (
-                <Link to="/staff/campaigns/demo-campaign/pickup" className={styles.navLink}>
-                  Pickup station
-                </Link>
-              )}
-            </nav>
             {session && (
-              <div className={styles.nav}>
-                <span className={styles.badge} data-testid="signed-in-role">
-                  {session.role}
-                </span>
+              <span className={styles.roleTag} data-testid="signed-in-role">
+                {ROLE_LABELS[session.role]}
+              </span>
+            )}
+            {session && (
+              <nav className={styles.nav} aria-label="Staff navigation">
+                <Link to="/staff" className={styles.navLink}>
+                  Campaigns
+                </Link>
+                {session.role === 'COORDINATOR' && (
+                  <Link to="/staff/notices/new" className={styles.navLink}>
+                    New notice
+                  </Link>
+                )}
                 <button type="button" onClick={handleSignOut} className={styles.navLink}>
                   Sign out
                 </button>
-              </div>
+              </nav>
             )}
           </div>
         </header>
-        <main className={styles.main}>
+        <main id="main" tabIndex={-1} className={styles.main}>
+          {!session && <WinterScene />}
           {authError && (
             <div className={styles.errorBox} role="alert">
               {authError}
             </div>
           )}
-          {!session && authMode === 'local-demo' ? (
-            <section className={styles.card} aria-labelledby="staff-signin-heading">
-              <span className={styles.badge}>Local Demo Auth</span>
-              <h1 id="staff-signin-heading">Sign in with a synthetic staff role</h1>
-              <p className={styles.muted}>
-                Select one of the three scoped demo roles. Live Cognito Managed Login activates
-                when AWS deployment parameters are configured.
-              </p>
-              <div className={styles.nav}>
+          {session ? (
+            <Outlet />
+          ) : authMode === 'local-demo' ? (
+            <section className={styles.stack} aria-labelledby="staff-signin-heading">
+              <div>
+                <h1 id="staff-signin-heading">Sign in</h1>
+                <p className={styles.muted}>
+                  Three people share each distribution, so no one can approve and hand out food alone.
+                </p>
+              </div>
+              <div className={styles.roleGrid}>
                 {DEMO_STAFF_ACCOUNTS.map((account) => (
                   <button
                     key={account.cognitoSub}
                     type="button"
-                    className={styles.navLink}
+                    className={styles.roleCard}
                     onClick={() => handleSignInDemo(account)}
                   >
-                    Sign in as {account.role}
+                    <strong>
+                      Sign in as {ROLE_LABELS[account.role]}
+                      <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+                        <path
+                          d="M4 10h11M10.5 5.5 15 10l-4.5 4.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </strong>
+                    <span className={styles.muted}>{ROLE_TASKS[account.role]}</span>
                   </button>
                 ))}
               </div>
             </section>
-          ) : !session ? (
-            <section className={styles.card} aria-labelledby="staff-cognito-heading">
-              <span className={styles.badge}>Cognito Auth</span>
-              <h1 id="staff-cognito-heading">Staff sign-in required</h1>
-              <p className={styles.muted}>
-                Staff access requires signing in via Amazon Cognito Managed Login.
-              </p>
+          ) : (
+            <section
+              className={`${styles.card} ${styles.cardStack}`}
+              aria-labelledby="staff-cognito-heading"
+            >
+              <h1 id="staff-cognito-heading">Staff sign-in</h1>
+              <p className={styles.muted}>Use the account your administrator gave you.</p>
               <button
                 type="button"
                 className={styles.buttonPrimary}
@@ -150,12 +174,12 @@ export function StaffLayout() {
                   );
                 }}
               >
-                Sign in with Cognito
+                Sign in
               </button>
             </section>
-          ) : null}
-          <Outlet />
+          )}
         </main>
+        <SiteFooter />
       </div>
     </StaffAuthContext.Provider>
   );

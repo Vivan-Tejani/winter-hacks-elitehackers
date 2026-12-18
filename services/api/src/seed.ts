@@ -5,6 +5,7 @@ import {
   RosterEntrySchema,
   SchoolSchema,
   StaffAssignmentSchema,
+  type StaffRole,
 } from '@poshanpass/domain';
 import type { PoshanPassRepository } from './repos/types.js';
 
@@ -12,13 +13,18 @@ function readJsonFixture<T>(fixturesDir: string, filename: string): T {
   return JSON.parse(readFileSync(resolve(fixturesDir, filename), 'utf8')) as T;
 }
 
+/** The sample school used by the app; the default directory is the small set used by tests. */
+export const SAMPLE_SCHOOL_DIR = resolve(import.meta.dirname, '../../../fixtures/chandanpur');
+
 /**
- * Seeds synthetic school, 3 scoped staff assignments, 8 roster entries, and v1 policy
- * from the repository fixtures directory.
+ * Seeds a made-up school, 3 scoped staff assignments, its roster, and v1 policy
+ * from a fixtures directory. Pass `staffSubs` to replace the placeholder staff IDs
+ * with real Cognito `sub` values.
  */
 export async function seedFixturesIntoRepository(
   repo: PoshanPassRepository,
   fixturesDir: string = resolve(import.meta.dirname, '../../../fixtures'),
+  staffSubs: Partial<Record<StaffRole, string>> = {},
 ): Promise<void> {
   const school = SchoolSchema.parse(readJsonFixture(fixturesDir, 'school.json'));
   await repo.upsertSchool(school);
@@ -27,7 +33,10 @@ export async function seedFixturesIntoRepository(
     StaffAssignmentSchema.parse(item),
   );
   for (const staff of staffList) {
-    await repo.upsertStaffAssignment(staff);
+    await repo.upsertStaffAssignment({
+      ...staff,
+      cognitoSub: staffSubs[staff.role] ?? staff.cognitoSub,
+    });
   }
 
   const roster = readJsonFixture<unknown[]>(fixturesDir, 'roster.json').map((item) =>

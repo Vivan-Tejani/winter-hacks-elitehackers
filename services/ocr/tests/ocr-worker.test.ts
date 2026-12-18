@@ -49,6 +49,32 @@ describe('Phase 4 OCR extraction and SQS worker', () => {
     expect(result.coveredBands.value).toEqual(['BAL_VATIKA', 'PRIMARY', 'UPPER_PRIMARY']);
   });
 
+  it('reads why the school closed, in English or Hindi', () => {
+    const cause = (line: string) =>
+      extractNoticeSuggestions(['Office of the District Education Officer', line]).closureCause;
+    expect(cause('Closed due to cold wave and dense fog')).toBe('COLD_WAVE');
+    expect(cause('घने कोहरे के कारण विद्यालय बंद रहेगा')).toBe('DENSE_FOG');
+    expect(cause('Extension of winter holidays')).toBe('WINTER_BREAK');
+    expect(cause('Closed for maintenance')).toBeUndefined();
+  });
+
+  it('does not mistake the issue date of an order for a closure day', () => {
+    const head = 'Office of the District Education Officer';
+    const closed = 'Primary schools closed on 21 December 2026 and 22 December 2026.';
+    const days = ['2026-12-21', '2026-12-22'];
+    for (const lines of [
+      [head, 'Order No: CHD/418', 'Date: 18 DEC 2026', closed],
+      [head, 'Order No: CHD/418 Dated 18/12/2026', closed],
+      [head, 'पत्रांक: CHD/418', 'दिनांक: १८ दिसंबर २०२६', closed],
+    ]) {
+      expect(extractNoticeSuggestions(lines).suggestedDates).toEqual(days);
+    }
+    // A closure day that happens to follow the word "date" is kept
+    expect(
+      extractNoticeSuggestions([head, 'Date of closure: 21 December 2026']).suggestedDates,
+    ).toEqual(['2026-12-21']);
+  });
+
   it('routes Gurmukhi, unreadable, and ambiguous notices to manual entry', () => {
     const gurmukhiText = readFileSync(
       resolve(import.meta.dirname, '../../../fixtures/notices/winter-closure-gurmukhi.txt'),

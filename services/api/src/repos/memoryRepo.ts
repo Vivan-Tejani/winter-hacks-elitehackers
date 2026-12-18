@@ -219,6 +219,18 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
     });
   }
 
+  async updateDraftCampaign(params: { campaign: Campaign; expectedVersion: number }): Promise<void> {
+    const existing = this.campaignsById.get(params.campaign.campaignId);
+    if (
+      !existing ||
+      existing.campaign.state !== 'DRAFT' ||
+      existing.campaign.version !== params.expectedVersion
+    ) {
+      throw new DomainError('STALE_VERSION', 'The draft changed. Reload it and try again.');
+    }
+    this.campaignsById.set(params.campaign.campaignId, { ...existing, campaign: params.campaign });
+  }
+
   async approveCampaignWithDateReservations(params: {
     campaign: Campaign;
     expectedVersion: number;
@@ -274,6 +286,13 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
     }
     if (existing.campaign.version !== params.expectedVersion) {
       throw new DomainError('STALE_VERSION', 'Campaign version mismatch.');
+    }
+    // Pickups change collectedCount without bumping the version (mirrors the DynamoDB condition).
+    if (existing.campaign.collectedCount !== params.campaign.collectedCount) {
+      throw new DomainError(
+        'STALE_VERSION',
+        'The campaign changed or a pickup was just recorded. Reload and try again.',
+      );
     }
 
     if (params.datesToRelease) {

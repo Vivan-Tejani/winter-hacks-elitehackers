@@ -19,19 +19,19 @@ export const DEMO_STAFF_ACCOUNTS: readonly DemoAccountOption[] = [
   {
     cognitoSub: 'demo-sub-coordinator-01',
     role: 'COORDINATOR',
-    displayLabel: 'Demo School Coordinator (Fictional)',
+    displayLabel: 'School coordinator',
     schoolId: 'school-demo-01',
   },
   {
     cognitoSub: 'demo-sub-approver-01',
     role: 'APPROVER',
-    displayLabel: 'Demo District Approver (Fictional)',
+    displayLabel: 'District approver',
     schoolId: 'school-demo-01',
   },
   {
     cognitoSub: 'demo-sub-operator-01',
     role: 'OPERATOR',
-    displayLabel: 'Demo Pickup Operator (Fictional)',
+    displayLabel: 'Pickup counter operator',
     schoolId: 'school-demo-01',
   },
 ];

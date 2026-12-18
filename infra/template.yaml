@@ -431,8 +431,8 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub 'poshanpass-${EnvironmentName}-staff-api'
-      CodeUri: ../services/api
-      Handler: src/handlers/staff.handler
+      CodeUri: ../build/lambda/staff-api
+      Handler: index.handler
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref PoshanPassTable
@@ -592,14 +592,7 @@ Resources:
             Path: /v1/campaigns/{id}/report
             Method: GET
     Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Format: esm
-        Minify: false
-        Target: es2024
-        Sourcemap: true
-        EntryPoints:
-          - src/handlers/staff.ts
+      SkipBuild: true # bundled by `npm run build:lambda`
 
   StaffApiLogGroup:
     Type: AWS::Logs::LogGroup
@@ -611,8 +604,8 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub 'poshanpass-${EnvironmentName}-family-api'
-      CodeUri: ../services/api
-      Handler: src/handlers/family.handler
+      CodeUri: ../build/lambda/family-api
+      Handler: index.handler
       Policies:
         - DynamoDBReadPolicy:
             TableName: !Ref PoshanPassTable
@@ -649,14 +642,7 @@ Resources:
             Auth:
               Authorizer: NONE
     Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Format: esm
-        Minify: false
-        Target: es2024
-        Sourcemap: true
-        EntryPoints:
-          - src/handlers/family.ts
+      SkipBuild: true # bundled by `npm run build:lambda`
 
   FamilyApiLogGroup:
     Type: AWS::Logs::LogGroup
@@ -668,8 +654,8 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub 'poshanpass-${EnvironmentName}-ocr-results'
-      CodeUri: ../services/ocr
-      Handler: src/index.ocrResultsHandler
+      CodeUri: ../build/lambda/ocr-results
+      Handler: index.ocrResultsHandler
       Timeout: 60
       Policies:
         - DynamoDBCrudPolicy:
@@ -688,14 +674,7 @@ Resources:
             FunctionResponseTypes:
               - ReportBatchItemFailures
     Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Format: esm
-        Minify: false
-        Target: es2024
-        Sourcemap: true
-        EntryPoints:
-          - src/index.ts
+      SkipBuild: true # bundled by `npm run build:lambda`
 
   OcrResultsLogGroup:
     Type: AWS::Logs::LogGroup

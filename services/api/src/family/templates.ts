@@ -1,4 +1,9 @@
-import type { FamilyPassStatus, PickupSite, PickupWindow } from '@poshanpass/domain';
+import {
+  formatPickupWindow,
+  type FamilyPassStatus,
+  type PickupSite,
+  type PickupWindow,
+} from '@poshanpass/domain';
 
 export const TEMPLATE_VERSION = 'v1';
 
@@ -25,27 +30,6 @@ export function digitsToHindiWords(code: string): string {
     .join(', ');
 }
 
-export function formatPickupWindowIst(window: PickupWindow, locale: 'en-IN' | 'hi-IN'): string {
-  const start = new Date(window.startsAt);
-  const end = new Date(window.endsAt);
-
-  const dateFmt = new Intl.DateTimeFormat(locale, {
-    timeZone: window.timezone,
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
-
-  const timeFmt = new Intl.DateTimeFormat(locale, {
-    timeZone: window.timezone,
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
-
-  return `${dateFmt.format(start)}, ${timeFmt.format(start)} – ${timeFmt.format(end)} IST`;
-}
-
 export function formatGroupedCode(code: string): string {
   if (code.length !== 10) return code;
   return `${code.slice(0, 4)} ${code.slice(4, 7)} ${code.slice(7, 10)}`;
@@ -58,15 +42,16 @@ export function composeFamilyMessages(params: {
   pickupWindow: PickupWindow;
   pickupCode?: string;
 }): { englishText: string; hindiText: string; hindiAudioScript: string } {
-  const windowEn = formatPickupWindowIst(params.pickupWindow, 'en-IN');
-  const windowHi = formatPickupWindowIst(params.pickupWindow, 'hi-IN');
+  const windowEn = formatPickupWindow(params.pickupWindow, 'en');
+  const windowHi = formatPickupWindow(params.pickupWindow, 'hi');
+  const placeHi = params.pickupSite.labelHi ?? params.pickupSite.label;
   const siteHi = params.pickupSite.instructionsHi ?? params.pickupSite.instructions;
 
   if (params.status === 'COLLECTED') {
     return {
       englishText: `Foodgrain (${params.grainGrams} g) has already been collected at ${params.pickupSite.label}.`,
-      hindiText: `आपका ${params.grainGrams} ग्राम खाद्यान्न ${params.pickupSite.label} से प्राप्त किया जा चुका है।`,
-      hindiAudioScript: `नमस्ते। आपका ${params.grainGrams} ग्राम खाद्यान्न ${params.pickupSite.label} से प्राप्त किया जा चुका है।`,
+      hindiText: `आपका ${params.grainGrams} ग्राम खाद्यान्न ${placeHi} से प्राप्त किया जा चुका है।`,
+      hindiAudioScript: `नमस्ते। आपका ${params.grainGrams} ग्राम खाद्यान्न ${placeHi} से प्राप्त किया जा चुका है।`,
     };
   }
 
@@ -96,13 +81,13 @@ export function composeFamilyMessages(params: {
 
   const hindiText =
     `स्वीकृत खाद्यान्न: ${params.grainGrams} ग्राम। ` +
-    `पिकअप स्थान: ${params.pickupSite.label}। ${siteHi} ` +
+    `पिकअप स्थान: ${placeHi}। ${siteHi} ` +
     `समय: ${windowHi}। एक-बार का पिकअप कोड: ${formatGroupedCode(codeDigits)}।`;
 
   const hindiAudioScript =
     `नमस्ते। पोषणपास पिकअप निर्देश। ` +
     `आपका स्वीकृत खाद्यान्न ${params.grainGrams} ग्राम है। ` +
-    `पिकअप स्थान ${params.pickupSite.label} है। ${siteHi} ` +
+    `पिकअप स्थान ${placeHi} है। ${siteHi} ` +
     `पिकअप समय ${windowHi} है। ` +
     `आपका एक-बार का कोड है: ${codeSpokenHi}। धन्यवाद।`;
 

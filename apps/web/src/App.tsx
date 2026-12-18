@@ -1,9 +1,10 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { FamilyPassPage } from './pages/FamilyPassPage.js';
 import { HomePage } from './pages/HomePage.js';
-import { StaffCampaignDetailPage, StaffPickupPage } from './pages/StaffCampaignPages.js';
+import { StaffCampaignDetailPage } from './pages/StaffCampaignDetailPage.js';
 import { StaffLayout } from './pages/StaffLayout.js';
 import { StaffHomePage, StaffNoticeNewPage } from './pages/StaffPages.js';
+import { StaffPickupPage } from './pages/StaffPickupPage.js';
 
 export function App() {
   return (

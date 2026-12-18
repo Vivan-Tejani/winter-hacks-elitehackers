@@ -15,6 +15,7 @@
   "scripts": {
     "dev": "npm --workspace=@poshanpass/web run dev",
     "build": "npm run build --workspaces --if-present",
+    "build:lambda": "node infra/build-lambdas.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "esbuild": "^0.25.12",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2",
     "vitest": "^3.1.1"

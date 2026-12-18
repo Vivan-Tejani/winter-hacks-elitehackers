@@ -1,7 +1,23 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import type { Campaign, NoticeRecord, School, StaffAssignment, StudentBand } from '@poshanpass/domain';
-import { ApiClientError, apiFetch, getApiOrigin } from '../api/client.js';
+import type {
+  Campaign,
+  ClosureCause,
+  NoticeRecord,
+  School,
+  StaffAssignment,
+  StudentBand,
+} from '@poshanpass/domain';
+import { apiFetch } from '../api/client.js';
+import { BandPicker } from '../components/BandPicker.js';
+import { CampaignSteps, StatePill } from '../components/CampaignStatus.js';
+import { FilePicker } from '../components/FilePicker.js';
+import { campaignTitle, formatGrams, nextStep } from '../lib/format.js';
+import { formatIst } from '../lib/ist.js';
+import { uploadDocument } from '../lib/uploadDocument.js';
+import { usePageTitle } from '../lib/usePageTitle.js';
+import { DateListInput } from '../components/DateListInput.js';
+import { DocumentPreview } from '../components/DocumentPreview.js';
 import { useStaffAuth } from './StaffLayout.js';
 import styles from './StaffShell.module.css';
 
@@ -14,16 +30,19 @@ interface CampaignsResponse {
   items: Campaign[];
 }
 
+const FINISHED = new Set(['CLOSED', 'CANCELLED']);
+
 export function StaffHomePage() {
+  usePageTitle('Campaigns');
   const { session } = useStaffAuth();
   const [me, setMe] = useState<MeResponse | null>(null);
-  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [campaigns, setCampaigns] = useState<Campaign[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!session) {
       setMe(null);
-      setCampaigns([]);
+      setCampaigns(null);
       return;
     }
 
@@ -54,63 +73,131 @@ export function StaffHomePage() {
     };
   }, [session]);
 
+  const active = campaigns?.filter((c) => !FINISHED.has(c.state)) ?? [];
+  const past = campaigns?.filter((c) => FINISHED.has(c.state)) ?? [];
+
   return (
-    <section aria-labelledby="staff-home-heading">
-      <div className={styles.card}>
-        <span className={styles.badge}>
-          {session ? `Signed in: ${session.role}` : 'Unauthenticated Shell'}
-        </span>
-        <h1 id="staff-home-heading">Scoped campaigns</h1>
-        <p className={styles.muted}>
-          {me?.school
-            ? `${me.school.displayName} · ${me.staff.displayRoleLabel}`
-            : session
-              ? `Active scope: ${session.displayLabel}.`
-              : 'Sign in above to preview your role-scoped workspace.'}
-        </p>
-
-        {error && (
-          <div className={styles.errorBox} role="status">
-            {error} (Start local API server if testing live endpoints.)
-          </div>
-        )}
-
-        <p className={styles.nav}>
-          {(!session || session.role === 'COORDINATOR') && (
+    <section className={styles.stack} aria-labelledby="staff-home-heading">
+      <div className={styles.pageHead}>
+        <div>
+          <h1 id="staff-home-heading">Campaigns</h1>
+          <p className={styles.muted}>{me?.school?.displayName ?? 'Loading your school…'}</p>
+        </div>
+        {session?.role === 'COORDINATOR' && (
+          <div className={styles.nav}>
+            <Link to="/staff/campaigns/new" className={styles.buttonSecondary}>
+              Plan a campaign
+            </Link>
             <Link to="/staff/notices/new" className={styles.buttonPrimary}>
               Upload closure notice
             </Link>
-          )}
-          {session?.role === 'COORDINATOR' && (
-            <Link to="/staff/campaigns/new" className={styles.buttonSecondary}>
-              New campaign draft
-            </Link>
-          )}
-          <Link to="/staff/campaigns/demo-campaign" className={styles.navLink}>
-            Inspect demo campaign shell
-          </Link>
-        </p>
+          </div>
+        )}
       </div>
 
-      {campaigns.map((camp) => (
-        <article key={camp.campaignId} className={styles.card}>
-          <span className={styles.badge}>{camp.state}</span>
-          <h2>{camp.campaignId}</h2>
+      {error && (
+        <div className={styles.errorBox} role="alert">
+          {error}
+        </div>
+      )}
+
+      {campaigns === null && !error && <p className={styles.muted}>Loading campaigns…</p>}
+
+      {campaigns?.length === 0 && (
+        <div className={`${styles.card} ${styles.empty}`}>
+          <h2>{session?.role === 'OPERATOR' ? 'No pickups are open' : 'No campaigns yet'}</h2>
           <p className={styles.muted}>
-            Version {camp.version} · {camp.snapshot?.totalStudents ?? 0} students ·{' '}
-            {camp.snapshot?.totalPlannedGrainGrams ?? 0} g planned
+            {session?.role === 'COORDINATOR'
+              ? 'School closed for the cold? Upload the closure notice to begin.'
+              : session?.role === 'OPERATOR'
+                ? 'A campaign appears here once the coordinator publishes its passes.'
+                : 'A campaign appears here once the school coordinator creates it.'}
           </p>
-          <Link
-            to={
-              session?.role === 'OPERATOR'
-                ? `/staff/campaigns/${encodeURIComponent(camp.campaignId)}/pickup`
-                : `/staff/campaigns/${encodeURIComponent(camp.campaignId)}`
-            }
-          >
-            {session?.role === 'OPERATOR' ? 'Open pickup station' : 'Open campaign'}
-          </Link>
-        </article>
-      ))}
+        </div>
+      )}
+
+      {campaigns?.some((c) => c.issuedCount > 0) && session?.role !== 'OPERATOR' && (
+        <section className={styles.card} aria-label="Totals so far">
+          <dl className={styles.facts}>
+            <div>
+              <dt>Foodgrain handed over</dt>
+              <dd className={styles.big}>
+                {formatGrams(campaigns.reduce((sum, c) => sum + c.collectedGrainGrams, 0))}
+              </dd>
+            </div>
+            <div>
+              <dt>Passes collected</dt>
+              <dd className={styles.big}>
+                {campaigns.reduce((sum, c) => sum + c.collectedCount, 0)} of{' '}
+                {campaigns.reduce((sum, c) => sum + c.issuedCount, 0)}
+              </dd>
+            </div>
+            <div>
+              <dt>School days covered</dt>
+              <dd className={styles.big}>
+                {campaigns
+                  .filter((c) => c.issuedCount > 0)
+                  .reduce((sum, c) => sum + (c.snapshot?.approvedWorkingDates.length ?? 0), 0)}
+              </dd>
+            </div>
+          </dl>
+        </section>
+      )}
+
+      {session?.role !== 'OPERATOR' && past.length > 0 && active.length === 0 && (
+        <p className={styles.muted}>Nothing in progress.</p>
+      )}
+
+      {active.map((camp) => {
+        const isOperator = session?.role === 'OPERATOR';
+        return (
+          <article key={camp.campaignId} className={`${styles.card} ${styles.stack}`}>
+            <div className={styles.campaignRow}>
+              <div>
+                <StatePill state={camp.state} />
+                <h2>{campaignTitle(camp)}</h2>
+                <p className={styles.muted}>
+                  {camp.snapshot?.totalStudents ?? 0} students,{' '}
+                  {formatGrams(camp.snapshot?.totalPlannedGrainGrams ?? 0)} of foodgrain. Pickup{' '}
+                  {formatIst(camp.pickupWindow.startsAt)}.
+                </p>
+                {session && <p>{nextStep(camp, session.role, Date.now())}</p>}
+              </div>
+              <Link
+                className={styles.buttonSecondary}
+                to={`/staff/campaigns/${encodeURIComponent(camp.campaignId)}${isOperator ? '/pickup' : ''}`}
+              >
+                {isOperator ? 'Open pickup station' : 'Open campaign'}
+              </Link>
+            </div>
+            <CampaignSteps state={camp.state} />
+          </article>
+        );
+      })}
+
+      {past.length > 0 && (
+        <section className={styles.card} aria-labelledby="past-heading">
+          <h2 id="past-heading" className={styles.formGroup}>
+            Past campaigns
+          </h2>
+          {past.map((camp) => (
+            <article key={camp.campaignId} className={styles.pastRow}>
+              <div>
+                <h3>
+                  <Link to={`/staff/campaigns/${encodeURIComponent(camp.campaignId)}`}>
+                    {campaignTitle(camp)}
+                  </Link>
+                </h3>
+                <p className={styles.muted}>
+                  {camp.collectedCount} of {camp.issuedCount} families,{' '}
+                  {formatGrams(camp.collectedGrainGrams)} handed over
+                </p>
+              </div>
+              <StatePill state={camp.state} />
+            </article>
+          ))}
+        </section>
+      )}
     </section>
   );
 }
@@ -123,23 +210,111 @@ interface NoticeWithSuggestions extends NoticeRecord {
     issuer?: { value: string; excerpt: string; verified: false };
     orderReference?: { value: string; excerpt: string; verified: false };
     suggestedDates: string[];
+    closureCause?: ClosureCause;
     coveredBands: { value: StudentBand[]; excerpt: string; verified: false };
   };
 }
 
+type NoticeField = 'issuer' | 'orderReference' | 'dates' | 'bands' | 'cause';
+
+const OCR_PENDING_MESSAGE =
+  'Reading the document… You can wait for suggestions or enter the details yourself.';
+const OCR_POLL_FIRST_DELAY_MS = 2_000;
+const OCR_POLL_MAX_DELAY_MS = 15_000;
+const OCR_POLL_GIVE_UP_MS = 5 * 60_000;
+
+function readyMessage(notice: NoticeWithSuggestions): string {
+  return notice.suggestions?.requiresManualEntry
+    ? 'The document could not be read fully. Enter the missing details yourself.'
+    : 'Details found. Compare them with the document before you confirm.';
+}
+
 export function StaffNoticeNewPage() {
+  usePageTitle('Upload closure notice');
   const { session } = useStaffAuth();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [notice, setNotice] = useState<NoticeWithSuggestions | null>(null);
   const [issuer, setIssuer] = useState('');
   const [orderReference, setOrderReference] = useState('');
-  const [datesCsv, setDatesCsv] = useState('2026-01-19, 2026-01-20, 2026-01-21');
+  const [dates, setDates] = useState<string[]>([]);
   const [bands, setBands] = useState<StudentBand[]>(['PRIMARY', 'UPPER_PRIMARY']);
+  const [cause, setCause] = useState<ClosureCause>('COLD_WAVE');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // Fields the coordinator has changed; late OCR suggestions must not overwrite these.
+  const editedFields = useRef(new Set<NoticeField>());
+
+  const applySuggestions = ({ suggestions }: NoticeWithSuggestions) => {
+    if (!suggestions) return;
+    const edited = editedFields.current;
+    if (suggestions.issuer?.value && !edited.has('issuer')) {
+      setIssuer(suggestions.issuer.value);
+    }
+    if (suggestions.orderReference?.value && !edited.has('orderReference')) {
+      setOrderReference(suggestions.orderReference.value);
+    }
+    if (suggestions.suggestedDates.length && !edited.has('dates')) {
+      setDates(suggestions.suggestedDates);
+    }
+    if (suggestions.coveredBands.value.length && !edited.has('bands')) {
+      setBands(suggestions.coveredBands.value);
+    }
+    if (!edited.has('cause')) {
+      setCause(suggestions.closureCause ?? 'OTHER');
+    }
+  };
+
+  const token = session?.token;
+  const pendingNoticeId = notice?.status === 'PENDING_OCR' ? notice.noticeId : null;
+
+  // Textract finishes in the background, so check the notice with backoff until it does.
+  useEffect(() => {
+    if (!token || !pendingNoticeId) return;
+    let cancelled = false;
+    let timer: number | undefined;
+    let delay = OCR_POLL_FIRST_DELAY_MS;
+    const giveUpAt = Date.now() + OCR_POLL_GIVE_UP_MS;
+
+    const check = async () => {
+      try {
+        const res = await apiFetch<{ notice: NoticeWithSuggestions }>(
+          `/v1/notices/${encodeURIComponent(pendingNoticeId)}`,
+          { token },
+        );
+        if (cancelled) return;
+        if (res.notice.status !== 'PENDING_OCR') {
+          setNotice(res.notice);
+          applySuggestions(res.notice);
+          setStatusMessage(
+            res.notice.status === 'OCR_FAILED'
+              ? 'The document could not be read. Enter the details yourself.'
+              : readyMessage(res.notice),
+          );
+          return;
+        }
+      } catch {
+        // A failed check is retried below; manual entry stays available.
+        if (cancelled) return;
+      }
+      if (Date.now() >= giveUpAt) {
+        setStatusMessage('Reading is taking too long. Enter the details yourself.');
+        return;
+      }
+      delay = Math.min(delay * 1.5, OCR_POLL_MAX_DELAY_MS);
+      timer = window.setTimeout(check, delay);
+    };
+
+    timer = window.setTimeout(check, delay);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [token, pendingNoticeId]);
+
   const toggleBand = (band: StudentBand) => {
+    editedFields.current.add('bands');
     setBands((prev) => (prev.includes(band) ? prev.filter((b) => b !== band) : [...prev, band]));
   };
 
@@ -147,80 +322,34 @@ export function StaffNoticeNewPage() {
     e.preventDefault();
     if (!session || !selectedFile) return;
 
+    editedFields.current.clear();
     setSubmitting(true);
     setError(null);
-    setStatusMessage('Requesting upload target…');
+    setStatusMessage('Uploading and checking the file…');
 
     try {
-      const contentType =
-        selectedFile.type === 'image/jpeg' || selectedFile.type === 'image/png'
-          ? selectedFile.type
-          : 'application/pdf';
-
-      const created = await apiFetch<{
-        file: { fileId: string };
-        upload: { uploadUrl: string; fields: Record<string, string> };
-      }>(
-        '/v1/files',
-        {
-          method: 'POST',
-          token: session.token,
-          body: { purpose: 'CLOSURE_NOTICE', contentType },
-        },
-      );
-
-      setStatusMessage('Uploading document…');
-      const isLocalUpload = created.upload.uploadUrl.startsWith('/');
-      let uploadRes: Response;
-      if (isLocalUpload) {
-        uploadRes = await fetch(`${getApiOrigin()}${created.upload.uploadUrl}`, {
-          method: 'PUT',
-          body: selectedFile,
-        });
-      } else {
-        const formData = new FormData();
-        for (const [key, value] of Object.entries(created.upload.fields)) {
-          formData.append(key, value);
-        }
-        formData.append('file', selectedFile);
-        uploadRes = await fetch(created.upload.uploadUrl, {
-          method: 'POST',
-          body: formData,
-        });
-      }
-      if (!uploadRes.ok) {
-        throw new Error(`Upload failed (${uploadRes.status})`);
-      }
-
-      setStatusMessage('Validating file and pinning immutable version…');
-      await apiFetch(`/v1/files/${encodeURIComponent(created.file.fileId)}/complete`, {
-        method: 'POST',
+      const fileId = await uploadDocument({
+        file: selectedFile,
+        purpose: 'CLOSURE_NOTICE',
         token: session.token,
       });
 
-      setStatusMessage('Starting OCR extraction…');
+      setStatusMessage('Reading the document…');
       const started = await apiFetch<{ notice: NoticeWithSuggestions }>('/v1/notices', {
         method: 'POST',
         token: session.token,
-        body: { fileId: created.file.fileId },
+        body: { fileId },
       });
 
       setNotice(started.notice);
-      if (started.notice.suggestions?.issuer?.value) {
-        setIssuer(started.notice.suggestions.issuer.value);
-      }
-      if (started.notice.suggestions?.orderReference?.value) {
-        setOrderReference(started.notice.suggestions.orderReference.value);
-      }
-      if (started.notice.suggestions?.suggestedDates.length) {
-        setDatesCsv(started.notice.suggestions.suggestedDates.join(', '));
-      }
-      if (started.notice.suggestions?.coveredBands.value.length) {
-        setBands(started.notice.suggestions.coveredBands.value);
-      }
-      setStatusMessage(`Notice status: ${started.notice.status}`);
+      applySuggestions(started.notice);
+      setStatusMessage(
+        started.notice.status === 'PENDING_OCR'
+          ? OCR_PENDING_MESSAGE
+          : readyMessage(started.notice),
+      );
     } catch (err) {
-      setError(err instanceof ApiClientError || err instanceof Error ? err.message : 'Upload failed');
+      setError(err instanceof Error ? err.message : 'The upload failed. Try again.');
       setStatusMessage(null);
     } finally {
       setSubmitting(false);
@@ -234,11 +363,6 @@ export function StaffNoticeNewPage() {
     setSubmitting(true);
     setError(null);
     try {
-      const confirmedDates = datesCsv
-        .split(',')
-        .map((d) => d.trim())
-        .filter(Boolean);
-
       const res = await apiFetch<{ notice: NoticeWithSuggestions }>(
         `/v1/notices/${encodeURIComponent(notice.noticeId)}`,
         {
@@ -247,14 +371,15 @@ export function StaffNoticeNewPage() {
           body: {
             issuer,
             orderReference,
-            confirmedDates,
+            confirmedDates: dates,
             coveredBands: bands,
+            closureCause: cause,
             confirm: true,
           },
         },
       );
       setNotice(res.notice);
-      setStatusMessage('Closure notice confirmed. You may now draft a campaign.');
+      setStatusMessage('Closure notice confirmed.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to confirm notice');
     } finally {
@@ -263,101 +388,124 @@ export function StaffNoticeNewPage() {
   };
 
   return (
-    <section aria-labelledby="notice-new-heading">
-      <div className={styles.card}>
-        <span className={styles.badge}>Coordinator Screen</span>
+    <section className={styles.stack} aria-labelledby="notice-new-heading">
+      <div>
         <h1 id="notice-new-heading">Upload closure notice</h1>
-        {session && session.role !== 'COORDINATOR' ? (
-          <p className={styles.muted} role="alert">
-            Access restricted: only a school coordinator can upload and verify closure notices.
-          </p>
-        ) : (
-          <form onSubmit={handleUploadAndStartOcr}>
-            <div className={styles.formGroup}>
-              <label htmlFor="notice-file" className={styles.label}>
-                Closure notice (PDF, JPEG, or PNG — max 10 MB, 10 pages)
-              </label>
-              <input
-                id="notice-file"
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-              />
-            </div>
-            <button
-              type="submit"
-              className={styles.buttonPrimary}
-              disabled={!session || !selectedFile || submitting}
-            >
-              Upload and extract fields
-            </button>
-          </form>
-        )}
+        <p className={styles.muted}>
+          Add the official notice. PoshanPass reads English and Hindi and suggests the details. You
+          check them.
+        </p>
+      </div>
 
-        <div aria-live="polite" className={styles.muted}>
-          {statusMessage}
-        </div>
-        {error && (
-          <div className={styles.errorBox} role="alert">
-            {error}
+      {session && session.role !== 'COORDINATOR' ? (
+        <p className={styles.warnBox} role="alert">
+          Only a school coordinator can upload closure notices.
+        </p>
+      ) : (
+        <form className={styles.card} onSubmit={handleUploadAndStartOcr}>
+          <FilePicker
+            id="notice-file"
+            label="Closure notice"
+            purpose="CLOSURE_NOTICE"
+            file={selectedFile}
+            onChange={setSelectedFile}
+          />
+          <button
+            type="submit"
+            className={styles.buttonPrimary}
+            disabled={!session || !selectedFile || submitting}
+          >
+            Upload and read
+          </button>
+        </form>
+      )}
+
+      <div aria-live="polite">
+        {statusMessage && (
+          <div className={notice?.status === 'CONFIRMED' ? styles.successBox : styles.warnBox}>
+            {statusMessage}{' '}
+            {notice?.status === 'CONFIRMED' && (
+              <Link to="/staff/campaigns/new">Plan the campaign</Link>
+            )}
           </div>
         )}
       </div>
+      {error && (
+        <div className={styles.errorBox} role="alert">
+          {error}
+        </div>
+      )}
 
       {notice && (
         <div className={styles.splitGrid}>
-          <div className={`${styles.card} ${styles.sourceNoticePanel}`}>
-            <span className={styles.badgeWarn}>Source & OCR Suggestions (Unverified)</span>
-            <h2>Extracted evidence</h2>
-            <p className={styles.muted}>
-              Notice ID: {notice.noticeId} · Status: {notice.status}
-            </p>
+          <section
+            className={`${styles.card} ${styles.cardStack}`}
+            aria-labelledby="evidence-heading"
+          >
+            <h2 id="evidence-heading">What the document says</h2>
+            {session && (
+              <div className={styles.wide}>
+                <DocumentPreview
+                  key={notice.fileId}
+                  fileId={notice.fileId}
+                  label="closure notice"
+                  token={session.token}
+                  openAtStart
+                />
+              </div>
+            )}
             {notice.suggestions ? (
               <>
-                <p>
-                  <strong>Script:</strong> {notice.suggestions.script}
-                </p>
                 {notice.suggestions.manualReason && (
-                  <p className={styles.errorBox}>{notice.suggestions.manualReason}</p>
+                  <p className={styles.warnBox}>{notice.suggestions.manualReason}</p>
                 )}
-                {notice.suggestions.issuer && (
-                  <p>
-                    <strong>Issuer excerpt:</strong> {notice.suggestions.issuer.excerpt}
-                  </p>
-                )}
-                {notice.suggestions.orderReference && (
-                  <p>
-                    <strong>Reference excerpt:</strong> {notice.suggestions.orderReference.excerpt}
-                  </p>
-                )}
-                {notice.suggestions.coveredBands.excerpt && (
-                  <p>
-                    <strong>Classes excerpt:</strong> {notice.suggestions.coveredBands.excerpt}
-                  </p>
-                )}
+                <dl className={styles.evidence}>
+                  {(
+                    [
+                      ['Issued by', notice.suggestions.issuer?.excerpt],
+                      ['Reference', notice.suggestions.orderReference?.excerpt],
+                      ['Classes', notice.suggestions.coveredBands.excerpt],
+                    ] as const
+                  ).map(
+                    ([term, excerpt]) =>
+                      excerpt && (
+                        <div key={term}>
+                          <dt>{term}</dt>
+                          <dd>“{excerpt}”</dd>
+                        </div>
+                      ),
+                  )}
+                </dl>
               </>
             ) : (
-              <p className={styles.muted}>Enter fields manually alongside your uploaded source.</p>
+              <p className={styles.muted}>
+                {notice.status === 'PENDING_OCR'
+                  ? 'Still reading. You can open the document and start typing.'
+                  : 'Open the document and enter its details.'}
+              </p>
             )}
-          </div>
+          </section>
 
           <form className={styles.card} onSubmit={handleConfirmNotice}>
-            <span className={styles.badge}>Human Verification</span>
-            <h2>Confirm closure details</h2>
-
+            <div className={styles.formGroup}>
+              <h2>Check the details</h2>
+              <p className={styles.hint}>Suggestions can be wrong. You have the final say.</p>
+            </div>
             <div className={styles.formGroup}>
               <label htmlFor="notice-issuer" className={styles.label}>
-                Issuer
+                Issued by
               </label>
               <input
                 id="notice-issuer"
                 className={styles.input}
                 value={issuer}
-                onChange={(e) => setIssuer(e.target.value)}
+                onChange={(e) => {
+                  editedFields.current.add('issuer');
+                  setIssuer(e.target.value);
+                }}
                 required
               />
             </div>
-
             <div className={styles.formGroup}>
               <label htmlFor="notice-ref" className={styles.label}>
                 Order reference
@@ -366,42 +514,48 @@ export function StaffNoticeNewPage() {
                 id="notice-ref"
                 className={styles.input}
                 value={orderReference}
-                onChange={(e) => setOrderReference(e.target.value)}
+                onChange={(e) => {
+                  editedFields.current.add('orderReference');
+                  setOrderReference(e.target.value);
+                }}
                 required
               />
             </div>
-
             <div className={styles.formGroup}>
-              <label htmlFor="notice-dates" className={styles.label}>
-                Explicit closure dates (ISO YYYY-MM-DD, comma-separated)
+              <label htmlFor="notice-cause" className={styles.label}>
+                Reason for closure
               </label>
-              <input
-                id="notice-dates"
+              <select
+                id="notice-cause"
                 className={styles.input}
-                value={datesCsv}
-                onChange={(e) => setDatesCsv(e.target.value)}
-                required
-              />
+                value={cause}
+                onChange={(e) => {
+                  editedFields.current.add('cause');
+                  setCause(e.target.value as ClosureCause);
+                }}
+              >
+                <option value="COLD_WAVE">Cold wave</option>
+                <option value="DENSE_FOG">Dense fog</option>
+                <option value="WINTER_BREAK">Winter break extended</option>
+                <option value="OTHER">Another reason</option>
+              </select>
             </div>
-
-            <fieldset className={styles.formGroup}>
-              <legend className={styles.label}>Covered student bands</legend>
-              <div className={styles.checkboxRow}>
-                {(['BAL_VATIKA', 'PRIMARY', 'UPPER_PRIMARY'] as const).map((band) => (
-                  <label key={band} className={styles.checkboxLabel}>
-                    <input
-                      type="checkbox"
-                      checked={bands.includes(band)}
-                      onChange={() => toggleBand(band)}
-                    />
-                    {band}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            <button type="submit" className={styles.buttonPrimary} disabled={submitting}>
-              Confirm verified notice
+            <DateListInput
+              id="notice-dates"
+              label="Closure dates"
+              dates={dates}
+              onChange={(next) => {
+                editedFields.current.add('dates');
+                setDates(next);
+              }}
+            />
+            <BandPicker legend="Students covered" bands={bands} onToggle={toggleBand} />
+            <button
+              type="submit"
+              className={styles.buttonPrimary}
+              disabled={submitting || dates.length === 0 || bands.length === 0}
+            >
+              Confirm details
             </button>
           </form>
         </div>

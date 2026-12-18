@@ -1,50 +1,58 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { expectAccessible } from './a11y.js';
 
-test.describe('Phase 1 route shells', () => {
-  test('renders staff route shells and supports local role switching', async ({ page }) => {
-    await page.goto('/staff');
-    await expect(page.getByRole('heading', { name: 'Scoped campaigns' })).toBeVisible();
+const overflows = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
 
-    await page.getByRole('button', { name: 'Sign in as COORDINATOR' }).click();
-    await expect(page.getByTestId('signed-in-role')).toHaveText('COORDINATOR');
+test('landing page explains the product and leads to sign-in', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('The grain still gets home');
+  await expectAccessible(page, 'landing page');
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect(await overflows(page)).toBe(false);
+  await page.getByRole('link', { name: 'Open the app' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expectAccessible(page, 'role choice');
+});
 
-    await page.goto('/staff/notices/new');
-    await expect(page.getByRole('heading', { name: 'Upload closure notice' })).toBeVisible();
+test('each role sees only its own work', async ({ page }) => {
+  await page.goto('/staff');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
 
-    await page.getByRole('button', { name: 'Sign out' }).click();
-    await page.getByRole('button', { name: 'Sign in as OPERATOR' }).click();
-    await expect(page.getByTestId('signed-in-role')).toHaveText('OPERATOR');
-    await expect(page.getByRole('alert')).toContainText('only a school coordinator');
+  await page.getByRole('button', { name: 'Sign in as Coordinator' }).click();
+  await expect(page.getByTestId('signed-in-role')).toHaveText('Coordinator');
+  // Past campaigns carry real totals, and their records stay open to read
+  await expect(page.getByText(/^120 of /)).toBeVisible();
+  await page.getByRole('link', { name: 'Cold wave closure, 5–9 January 2026' }).click();
+  await expect(page.getByRole('heading', { name: '59 of 62 families collected' })).toBeVisible();
+  await expect(page.getByText(/^59 pickups confirmed/)).toBeVisible();
+  await expectAccessible(page, 'closed campaign');
 
-    await page.goto('/staff/campaigns/demo-1');
-    await expect(page.getByRole('heading', { name: 'Campaign: demo-1' })).toBeVisible();
+  await page.goto('/staff/notices/new');
+  await expect(page.getByRole('heading', { name: 'Upload closure notice' })).toBeVisible();
 
-    await page.goto('/staff/campaigns/demo-1/pickup');
-    await expect(page.getByRole('heading', { name: 'Pickup station — demo-1' })).toBeVisible();
-  });
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: 'Sign in as Operator' }).click();
+  await expect(page.getByRole('alert')).toContainText('Only a school coordinator');
 
-  test('renders family pass shell at 360px with Hindi toggle and no horizontal scroll', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 360, height: 740 });
-    await page.goto('/pass');
+  await page.goto('/staff/campaigns/missing');
+  await expect(page.getByRole('alert')).toContainText('Campaign not found');
+  await page.getByRole('link', { name: 'Back to campaigns' }).click();
+  await expect(page.getByRole('heading', { name: 'Campaigns' })).toBeVisible();
+});
 
-    await expect(
-      page.getByRole('heading', { name: 'PoshanPass — Family Pickup Pass' }),
-    ).toBeVisible();
-    await expect(page.getByText(/Open a signed family link/)).toBeVisible();
+test('family pass handles missing and broken links in both languages at 360px', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/pass');
+  await expect(page.getByRole('heading', { name: 'Food pickup pass' })).toBeVisible();
+  await expect(page.getByText(/Open the link your school sent you/)).toBeVisible();
+  expect(await overflows(page)).toBe(false);
 
-    const hasHorizontalOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    );
-    expect(hasHorizontalOverflow).toBe(false);
+  await page.getByRole('button', { name: 'हिन्दी' }).click();
+  await expect(page.getByRole('heading', { name: 'राशन पिकअप पास' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'हिन्दी' }).click();
-    await expect(
-      page.getByRole('heading', { name: 'पोषणपास — परिवार पिकअप पास' }),
-    ).toBeVisible();
-
-    await page.goto('/pass#tampered-token');
-    await expect(page.getByText(/पास उपलब्ध नहीं है|Pass unavailable/)).toBeVisible();
-  });
+  await page.goto('/pass#tampered-token');
+  await expect(page.getByText(/पास उपलब्ध नहीं है|Pass unavailable/)).toBeVisible();
+  await expectAccessible(page, 'unavailable pass');
 });
