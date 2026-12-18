@@ -168,7 +168,7 @@ export function FamilyPassPage() {
 
   return (
     <div className={styles.page}>
-      <WinterBackdrop snow={false} />
+      <WinterBackdrop fog={false} />
       <main className={styles.container} aria-labelledby="family-pass-title">
         <div className={styles.topBar}>
           <h1 id="family-pass-title" className={styles.title} lang={lang}>

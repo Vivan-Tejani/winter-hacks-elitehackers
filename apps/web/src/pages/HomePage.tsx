@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Logo } from '../components/Logo.js';
-import { Snow } from '../components/Snow.js';
+import { Fog } from '../components/Fog.js';
 import { WinterTreeline } from '../components/WinterBackdrop.js';
 import { WinterScene } from '../components/WinterScene.js';
 import { SiteFooter } from '../components/SiteFooter.js';
@@ -114,7 +114,7 @@ export function HomePage() {
       </section>
 
       <section className={styles.night} aria-labelledby="aws-heading">
-        <Snow />
+        <Fog />
         <div className={styles.section}>
         <h2 id="aws-heading">Built on AWS</h2>
         <dl className={styles.services}>

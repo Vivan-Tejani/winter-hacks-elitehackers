@@ -97,7 +97,7 @@
   font-size: 0.95rem;
 }
 
-.snowToggle {
+.motionToggle {
   min-height: 1.75rem;
   padding: 0;
   border: 0;
@@ -108,7 +108,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .snowToggle {
+  .motionToggle {
     display: none;
   }
 }
@@ -223,13 +223,6 @@
 
 .dusk h1 + p {
   color: #dbe6ef;
-}
-
-/* Hides flakes that pass behind white text. */
-.dusk section > div:first-child > * {
-  width: fit-content;
-  background-color: rgb(29 58 92 / 82%);
-  box-shadow: 0 0 0.5rem 0.25rem rgb(29 58 92 / 82%);
 }
 
 .dusk .footer {

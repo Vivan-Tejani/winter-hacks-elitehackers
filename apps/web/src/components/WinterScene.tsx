@@ -1,4 +1,4 @@
-import { Snow } from './Snow.js';
+import { Fog } from './Fog.js';
 import styles from './WinterScene.module.css';
 
 const TREE =
@@ -30,11 +30,10 @@ function Person({ x, y, scale, bag }: { x: number; y: number; scale: number; bag
   );
 }
 
-/** A foggy winter dawn on the plains: cold sky, low sun, one lit school. Decorative. */
+/** A foggy winter dawn on the plains: cold sky, hazy sun, one lit school. Decorative. */
 export function WinterScene() {
   return (
     <>
-    <Snow />
     <svg
       className={styles.scene}
       viewBox="0 0 1440 460"
@@ -46,9 +45,9 @@ export function WinterScene() {
         <linearGradient id="ws-sky" x1="0" x2="0" y1="0" y2="1">
           <stop offset="0" stopColor="#1d3a5c" />
           <stop offset=".3" stopColor="#3b6183" />
-          <stop offset=".52" stopColor="#84a4ba" />
-          <stop offset=".7" stopColor="#d9cfc0" />
-          <stop offset=".82" stopColor="#f3dcbc" />
+          <stop offset=".5" stopColor="#8aa3b4" />
+          <stop offset=".66" stopColor="#d3c8ba" />
+          <stop offset=".8" stopColor="#eed9be" />
         </linearGradient>
         <radialGradient id="ws-glow">
           <stop offset="0" stopColor="#ffeccb" stopOpacity=".9" />
@@ -58,7 +57,8 @@ export function WinterScene() {
           <stop offset="1" stopColor="#fbdcae" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="ws-ground" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor="#b9cbd8" />
+          <stop offset="0" stopColor="#8fa89b" />
+          <stop offset=".55" stopColor="#b9cbc4" />
           <stop offset="1" stopColor="#e8eff5" />
         </linearGradient>
         <filter id="ws-mist" x="-20%" y="-150%" width="140%" height="400%">
@@ -67,13 +67,15 @@ export function WinterScene() {
       </defs>
 
       <rect width="1440" height="460" fill="url(#ws-sky)" />
-      <circle cx="560" cy="262" r="260" fill="url(#ws-glow)" />
-      <circle cx="560" cy="262" r="27" fill="#fff1d8" opacity=".92" />
+      <circle cx="540" cy="268" r="300" fill="url(#ws-glow)" />
+      <circle cx="540" cy="268" r="42" fill="#ffe7bd" opacity=".9" />
 
-      {/* The Himalaya, seen from the plains on a clear cold morning */}
-      <g transform="translate(0 102)" opacity=".8">
-        <path d="M0 210L90 150 150 178 250 92 330 158 400 122 490 186 570 148 650 190 760 104 850 168 930 120 1010 172 1120 70 1220 150 1290 112 1440 190V260H0z" fill="#6f8fa9" />
-        <path d="M250 92l-37 32 16-3 12 12 14-13 13 14 12-9 7 6zM760 104l-36 28 15-2 13 11 12-12 14 13 11-10 13 8zM1120 70l-44 41 19-5 14 14 14-15 16 17 12-12 17 7zM400 122l-24 19 13-2 9 8 10-8 14 3zM930 120l-26 23 14-3 10 9 11-9 18 4zM90 150l-27 18 15-1 10 8 12-9 16 3zM1290 112l-27 23 14-2 11 9 11-9 22 3z" fill="#f4f8fb" />
+      {/* A village water tank and power lines, almost lost in the haze */}
+      <g stroke="#7f97a8" fill="none" strokeWidth="2.4" opacity=".55">
+        <path d="M1096 318l12-56M1132 318l-12-56M1101 296h26M1105 278h18" />
+        <path d="M1092 262h44l-5-24h-34z" fill="#7f97a8" />
+        <path d="M232 326l10-78 10 78M228 262h28M224 276h36M360 322l8-60 8 60M356 274h24M353 285h30" />
+        <path d="M0 250q120 34 224 14M228 264q66 22 128 11M380 275q70 18 130 14" strokeWidth="1.2" />
       </g>
 
       {/* Far tree lines fade into the fog */}
@@ -106,11 +108,6 @@ export function WinterScene() {
         <path d="M0 14h224v62H0z" fill="#4d6b84" />
         <path d="M-7 6h238v10H-7z" fill="#3b576f" />
         <path d="M82-13h60v20H82z" fill="#3b576f" />
-        {/* Snow along the roof */}
-        <path
-          d="M-9 8c0-5 4-7 10-6s14-3 24-1 20-2 32 0 16-2 23 0v7c-6 3-12-1-18 1s-14 2-20-1-16 3-24 1-18 2-27-1zM144 8V1c10-2 18 1 28 0s18-2 28 0 18-2 26 0 8 3 7 7c-8 3-16 0-24 2s-16-2-26 0-24-2-39-2zM78-12c0-5 8-6 16-6s24-2 36 0 16 1 16 6c-10 3-20-1-32 1s-24-1-36-1z"
-          fill="#f7fafc"
-        />
         <text
           x="112"
           y="2"
@@ -158,6 +155,7 @@ export function WinterScene() {
         <ellipse cx="1290" cy="404" rx="300" ry="16" opacity=".85" />
       </g>
     </svg>
+    <Fog />
     </>
   );
 }

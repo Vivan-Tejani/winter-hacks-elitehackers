@@ -16,8 +16,8 @@ export function SiteFooter() {
         Chandanpur, its school and every record here are made up.
         {getAuthMode() === 'local-demo' && ' This copy uses local stand-ins for AWS.'}
       </p>
-      <button type="button" className={styles.snowToggle} onClick={toggle}>
-        {still ? 'Play snow' : 'Pause snow'}
+      <button type="button" className={styles.motionToggle} onClick={toggle}>
+        {still ? 'Play motion' : 'Pause motion'}
       </button>
     </footer>
   );

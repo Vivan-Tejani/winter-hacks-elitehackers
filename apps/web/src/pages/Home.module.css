@@ -65,23 +65,6 @@
   color: #eef3f9;
 }
 
-/* A soft patch of sky colour hides flakes that pass behind white text. */
-.hero h1,
-.lead,
-.sample > p {
-  background-color: rgb(29 58 92 / 82%);
-  box-shadow: 0 0 0.75rem 0.5rem rgb(29 58 92 / 82%);
-}
-
-.night h2,
-.night .services dt,
-.night .services dd {
-  justify-self: start;
-  width: fit-content;
-  background-color: rgb(29 58 92 / 82%);
-  box-shadow: 0 0 0.5rem 0.25rem rgb(29 58 92 / 82%);
-}
-
 .sample {
   width: 100%;
   max-width: 20rem;
@@ -186,6 +169,11 @@
   margin-top: var(--space-7);
   background: linear-gradient(180deg, #193251, #1d3a5c 30%, #1d3a5c 65%, #3b6183);
   color: #fff;
+}
+
+/* Thinner here, because white text runs almost to the ground. */
+.night > div[aria-hidden] {
+  opacity: 0.5;
 }
 
 .night .section {

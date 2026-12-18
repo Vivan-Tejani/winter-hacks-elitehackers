@@ -1,0 +1,61 @@
+.fog {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  /* Thin at the top and thick near the ground, as real fog is. */
+  mask-image: linear-gradient(rgb(0 0 0 / 35%), #000 75%);
+}
+
+/* Each layer is two identical halves and slides by one half, so the loop has no visible seam. */
+.fog::before,
+.fog::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: max(200%, 120rem);
+  background-repeat: repeat-x;
+  background-size: 50% 100%;
+}
+
+.fog::before {
+  background-image:
+    radial-gradient(48% 13% at 50% 24%, rgb(226 234 240 / 26%), transparent),
+    radial-gradient(46% 16% at 50% 58%, rgb(230 236 241 / 34%), transparent),
+    radial-gradient(49% 15% at 50% 86%, rgb(236 241 244 / 50%), transparent);
+  background-position: 20% 0, 110% 0, 60% 0;
+  animation: roll 150s linear infinite;
+}
+
+.fog::after {
+  background-image:
+    radial-gradient(44% 10% at 50% 42%, rgb(226 234 240 / 24%), transparent),
+    radial-gradient(47% 12% at 50% 73%, rgb(236 241 244 / 42%), transparent),
+    radial-gradient(40% 14% at 50% 95%, rgb(240 244 246 / 50%), transparent);
+  background-position: 140% 0, 40% 0, 170% 0;
+  animation: roll 95s linear infinite reverse;
+}
+
+@keyframes roll {
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+:global(html[data-still]) .fog::before,
+:global(html[data-still]) .fog::after {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fog::before,
+  .fog::after {
+    animation: none;
+  }
+}
+
+@media print {
+  .fog {
+    display: none;
+  }
+}
