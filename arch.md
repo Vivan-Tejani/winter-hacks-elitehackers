@@ -4,7 +4,7 @@ When a cold wave or dense fog closes a school in North India, children also miss
 
 This page explains how it is built on AWS and why. It is written from the code and from [`infra/template.yaml`](infra/template.yaml).
 
-> **Status, 18 December 2026.** The full workflow runs locally, with in-memory stand-ins for AWS. The AWS stack below is defined as code and the Lambdas are bundled, but it has not been deployed to a live account yet. All school and student data is synthetic.
+> **Status, 18 December 2026.** The `dev` stack is [live on AWS](https://d102vxlpvuvxwi.cloudfront.net). A full campaign has been run on it: sign-in for all three roles, upload, approval, publishing 55 passes, Hindi audio from Polly, one-time pickup and the report. Textract is the exception. The AWS account does not have access to it yet, so notice details are typed in by hand there. The same workflow also runs locally, with in-memory stand-ins for AWS. All school and student data is synthetic.
 
 **Contents:** [System](#1-system-at-a-glance) · [AWS services](#2-what-each-aws-service-does) · [Reading a notice](#3-reading-a-closure-notice) · [Campaign rules](#4-campaign-states-and-who-can-move-them) · [Publish and pickup](#5-publish-and-pickup) · [Data](#6-data-model) · [Security](#7-security-and-privacy) · [Failures](#8-what-happens-when-something-fails) · [Code and local mode](#9-code-layout-and-local-mode) · [Limits](#10-limits-and-next-steps)
 
@@ -88,7 +88,7 @@ Four ideas shape the design:
 
 ## 2. What each AWS service does
 
-Everything runs in `ap-south-1` (Mumbai), with separate `dev` and `demo` stacks from one AWS SAM template.
+Everything runs in `ap-south-1` (Mumbai), from one AWS SAM template that can create separate `dev` and `demo` stacks. Only `dev` is deployed so far.
 
 | Service | Job here | Why this one |
 |---|---|---|
@@ -292,7 +292,7 @@ npm --workspace=@poshanpass/api run dev   # terminal 1: API
 npm run dev                               # terminal 2: web app
 ```
 
-Tests: `npm test` covers the rules, API and OCR extraction. `npm run test:e2e` drives the workflow in a real browser, including accessibility checks. The DynamoDB code has been tested against stubs, not a live table. Deployment commands are in the [README](README.md#install-and-run).
+Tests: `npm test` covers the rules, API and OCR extraction. `npm run test:e2e` drives the workflow in a real browser, including accessibility checks. The automated tests use stubs for DynamoDB. The live table was checked by running a full campaign by hand on 18 December 2026. Deployment commands are in the [README](README.md#install-and-run).
 
 ## 10. Limits and next steps
 
@@ -301,5 +301,6 @@ Tests: `npm test` covers the rules, API and OCR extraction. `npm run test:e2e` d
 | 80 passes per campaign | Keeps publishing inside one DynamoDB transaction, which allows 100 items | Publish in batches behind a "publishing" state, and open passes only when every batch is written |
 | 14 dates per campaign | Covers a typical winter closure and bounds the snapshot size | Split a longer closure into several campaigns |
 | Alarms notify nobody yet | The template defines alarms without a recipient | Add an SNS topic with an email subscriber |
-| No live AWS run yet | Deployment is the next step | Deploy `dev`, test Textract and Polly with the sample files, then deploy `demo` |
+| Textract not yet tested live | The AWS account is refused with `SubscriptionRequiredException`. The upload still succeeds and staff type the details in | Finish activating the account, then run the sample notice through the full reading path |
+| Only the `dev` stack is live | One stack is enough for now | Deploy `demo` from the same template |
 | Sample school and policy data | The team has no access to official records | Verify rates and authority with the district before any real use |

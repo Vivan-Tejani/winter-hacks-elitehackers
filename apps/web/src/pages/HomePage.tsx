@@ -60,9 +60,14 @@ export function HomePage() {
                 When winter shuts a school, children miss the meal they count on. PoshanPass turns an
                 approved food distribution into a pickup pass every family can read, hear and use.
               </p>
-              <Link to="/staff" className={staffStyles.buttonPrimary}>
-                Open the app
-              </Link>
+              <div className={styles.actions}>
+                <Link to="/pass/sample" className={staffStyles.buttonPrimary}>
+                  Try a sample pass
+                </Link>
+                <Link to="/staff" className={staffStyles.buttonSecondary}>
+                  Staff sign-in
+                </Link>
+              </div>
             </div>
             <div className={styles.sample}>
               <p>What a family sees</p>

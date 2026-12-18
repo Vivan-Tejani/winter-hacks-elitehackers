@@ -24,6 +24,7 @@ export function App() {
           <Route path="campaigns/:id/pickup" element={<StaffPickupPage />} />
         </Route>
         <Route path="/pass" element={<FamilyPassPage />} />
+        <Route path="/pass/sample" element={<FamilyPassPage key="sample" sample />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

@@ -10,7 +10,7 @@ test('landing page explains the product and leads to sign-in', async ({ page }) 
   await expectAccessible(page, 'landing page');
   await page.setViewportSize({ width: 360, height: 740 });
   expect(await overflows(page)).toBe(false);
-  await page.getByRole('link', { name: 'Open the app' }).click();
+  await page.getByRole('link', { name: 'Staff sign-in' }).click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await expectAccessible(page, 'role choice');
 });
@@ -40,6 +40,23 @@ test('each role sees only its own work', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('Campaign not found');
   await page.getByRole('link', { name: 'Back to campaigns' }).click();
   await expect(page.getByRole('heading', { name: 'Campaigns' })).toBeVisible();
+});
+
+test('anyone can open and hear the sample pass from the landing page', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Try a sample pass' }).click();
+  await expect(page.getByText(/This is a sample pass/)).toBeVisible();
+  await expect(page.getByText('300 g', { exact: true })).toBeVisible();
+  await expectAccessible(page, 'sample pass');
+
+  await page.getByRole('button', { name: 'हिन्दी' }).click();
+  await expect(page.getByText(/यह नमूना पास है/)).toBeVisible();
+  expect(await overflows(page)).toBe(false);
+
+  const recording = page.waitForResponse(/sample-pass-hindi\.mp3/);
+  await page.getByRole('button', { name: 'हिन्दी ऑडियो चलाएं' }).click();
+  expect((await recording).headers()['content-type']).toContain('audio');
 });
 
 test('family pass handles missing and broken links in both languages at 360px', async ({ page }) => {
