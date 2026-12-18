@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiClientError, apiFetch } from '../api/client.js';
 import { formatGrams } from '../lib/format.js';
 import styles from '../pages/StaffShell.module.css';
@@ -9,12 +9,13 @@ interface Balance {
   distributedGrams: number;
 }
 
-export function StockPanel({ token, siteId, canRecord, requiredGrams, refresh }: {
+export function StockPanel({ token, siteId, canRecord, requiredGrams, refresh, children }: {
   token: string;
   siteId: string;
   canRecord: boolean;
   requiredGrams?: number;
   refresh?: number;
+  children?: ReactNode;
 }) {
   const [balance, setBalance] = useState<Balance | null>(null);
   const [adding, setAdding] = useState(false);
@@ -33,21 +34,31 @@ export function StockPanel({ token, siteId, canRecord, requiredGrams, refresh }:
     return () => { active = false; };
   }, [token, siteId, refresh]);
 
+  const shortfall = balance && requiredGrams !== undefined
+    ? Math.max(0, requiredGrams - balance.availableGrams)
+    : null;
+
   return (
-    <section className={styles.card} aria-label="Foodgrain stock">
+    <section className={`${styles.card} ${styles.cardStack}`} aria-label="Foodgrain stock">
       <h2>Foodgrain stock</h2>
       {balance && (
         <p>{formatGrams(balance.availableGrams)} available · {formatGrams(balance.reservedGrams)} reserved · {formatGrams(balance.distributedGrams)} handed out</p>
       )}
-      {balance && requiredGrams !== undefined && (
-        <p>{formatGrams(requiredGrams)} required
-          {requiredGrams > balance.availableGrams
-            ? ` · ${formatGrams(requiredGrams - balance.availableGrams)} short`
-            : ' · enough stock available'}
-        </p>
+      {balance && requiredGrams !== undefined && shortfall !== null && (
+        <div className={shortfall > 0 ? styles.warnBox : styles.successBox}>
+          <strong>{shortfall > 0 ? `${formatGrams(shortfall)} short` : 'Enough stock to issue passes'}</strong>
+          <p>{formatGrams(requiredGrams)} required · {formatGrams(balance.availableGrams)} available</p>
+        </div>
       )}
-      {canRecord && !adding && (
-        <button type="button" className={styles.buttonSecondary} onClick={() => setAdding(true)}>Record verified delivery</button>
+      {((canRecord && !adding) || children) && (
+        <div className={styles.nav}>
+          {canRecord && !adding && (
+            <button type="button" className={styles.buttonSecondary} onClick={() => setAdding(true)}>
+              Record verified delivery
+            </button>
+          )}
+          {children}
+        </div>
       )}
       {canRecord && adding && (
         <form className={styles.stack} onSubmit={async event => {
@@ -82,7 +93,7 @@ export function StockPanel({ token, siteId, canRecord, requiredGrams, refresh }:
             <input required minLength={3} maxLength={100} value={reference}
               disabled={busy || !!request.current} onChange={event => setReference(event.target.value)} />
           </label>
-          <div className={styles.actions}>
+          <div className={styles.nav}>
             <button type="submit" className={styles.buttonPrimary} disabled={busy}>Save delivery</button>
             {!request.current && <button type="button" className={styles.buttonSecondary} onClick={() => setAdding(false)}>Cancel</button>}
           </div>

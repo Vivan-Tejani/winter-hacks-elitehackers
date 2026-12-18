@@ -260,7 +260,10 @@ export function StaffCampaignDetailPage() {
       {(role === 'COORDINATOR' || role === 'APPROVER') && (
         <StockPanel key={campaign.pickupSite.siteId} token={token} siteId={campaign.pickupSite.siteId}
           canRecord={role === 'COORDINATOR'} refresh={reloadCount}
-          {...(state === 'APPROVED' && snapshot ? { requiredGrams: snapshot.totalPlannedGrainGrams } : {})} />
+          {...(state === 'APPROVED' && snapshot ? { requiredGrams: snapshot.totalPlannedGrainGrams } : {})}>
+          {!editing && role === 'COORDINATOR' && state === 'APPROVED' &&
+            primary('Publish all passes', 'publish')}
+        </StockPanel>
       )}
 
       {loadError && (
@@ -292,9 +295,6 @@ export function StaffCampaignDetailPage() {
                 Edit draft
               </button>
             </div>
-          )}
-          {role === 'COORDINATOR' && state === 'APPROVED' && (
-            <div>{primary('Publish all passes', 'publish')}</div>
           )}
           {role === 'OPERATOR' && state === 'PUBLISHED' && (
             <div>

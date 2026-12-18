@@ -230,27 +230,6 @@ export function FamilyPassPage({ sample = false }: { sample?: boolean }) {
                 {lang === 'hi' ? 'छूटा हुआ राशन · विशेष वितरण' : 'Recovery pickup'} · {passData.recoveryRef}
               </strong>
             )}
-            <PassTicket
-              copy={copy}
-              lang={lang}
-              status={passData.status}
-              grainGrams={passData.grainGrams}
-              code={passData.pickupCode && formatCode(passData.pickupCode)}
-              place={
-                lang === 'hi'
-                  ? (passData.pickupSite.labelHi ?? passData.pickupSite.label)
-                  : passData.pickupSite.label
-              }
-              instructions={
-                lang === 'hi'
-                  ? (passData.pickupSite.instructionsHi ?? passData.pickupSite.instructions)
-                  : passData.pickupSite.instructions
-              }
-              hours={formatPickupWindow(passData.pickupWindow, lang)}
-              receiptId={passData.receipt?.receiptId}
-              showWinterNote={isWaiting && isWinter(passData.pickupWindow.startsAt)}
-            />
-
             <section className={styles.card} aria-labelledby="audio-heading" lang={lang}>
               <h2 id="audio-heading">{copy.audioHeading}</h2>
               {audioUrl && (
@@ -275,8 +254,32 @@ export function FamilyPassPage({ sample = false }: { sample?: boolean }) {
                       : copy.playAudioButton}
                 </button>
               )}
-              <p>{lang === 'hi' ? passData.hindiText : passData.englishText}</p>
+              <details>
+                <summary>{lang === 'hi' ? 'पूरे निर्देश पढ़ें' : 'Read full instructions'}</summary>
+                <p>{lang === 'hi' ? passData.hindiText : passData.englishText}</p>
+              </details>
             </section>
+
+            <PassTicket
+              copy={copy}
+              lang={lang}
+              status={passData.status}
+              grainGrams={passData.grainGrams}
+              code={passData.pickupCode && formatCode(passData.pickupCode)}
+              place={
+                lang === 'hi'
+                  ? (passData.pickupSite.labelHi ?? passData.pickupSite.label)
+                  : passData.pickupSite.label
+              }
+              instructions={
+                lang === 'hi'
+                  ? (passData.pickupSite.instructionsHi ?? passData.pickupSite.instructions)
+                  : passData.pickupSite.instructions
+              }
+              hours={formatPickupWindow(passData.pickupWindow, lang)}
+              receiptId={passData.receipt?.receiptId}
+              showWinterNote={isWaiting && isWinter(passData.pickupWindow.startsAt)}
+            />
           </>
         )}
       </main>

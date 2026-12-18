@@ -442,9 +442,12 @@ function RecoveryCard({
         )}
       </div>
       {row.receipt && (
-        <p className={styles.successBox + ' ' + ui.receipt}>
-          Receipt {row.receipt.receiptId} · {formatIst(row.receipt.collectedAt)}
-        </p>
+        <section className={`${styles.successBox} ${ui.receipt}`} aria-label="Recovery receipt">
+          <h3>Recovery pickup complete</h3>
+          <p><strong>{formatGrams(row.grainGrams)}</strong> handed over</p>
+          <p>Collected {formatIst(row.receipt.collectedAt)}</p>
+          <p>Receipt <code>{row.receipt.receiptId}</code></p>
+        </section>
       )}
       {role === 'APPROVER' && row.status === 'REQUESTED' && (
         <StockPanel token={token} siteId={row.pickupSite.siteId} canRecord={false} requiredGrams={row.grainGrams} />
