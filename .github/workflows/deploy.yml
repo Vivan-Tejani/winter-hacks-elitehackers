@@ -42,6 +42,12 @@ jobs:
           npm run typecheck
           npm test
 
+      - name: Run browser workflow checks before deploying
+        run: |
+          npx --workspace=@poshanpass/e2e playwright install --with-deps chromium
+          npm run build
+          npm run test:e2e
+
       - name: Bundle Lambda functions
         run: npm run build:lambda
 

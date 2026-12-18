@@ -176,6 +176,7 @@ export const CampaignSchema = z.object({
   approvedBySub: z.string().min(1).optional(),
   approvedAt: UtcTimestampSchema.optional(),
   publishedAt: UtcTimestampSchema.optional(),
+  stockBacked: z.boolean().optional(),
   cancelledAt: UtcTimestampSchema.optional(),
   cancelledBySub: z.string().min(1).optional(),
   cancelReason: z.string().min(1).optional(),

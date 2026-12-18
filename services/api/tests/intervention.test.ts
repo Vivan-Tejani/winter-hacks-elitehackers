@@ -187,6 +187,22 @@ it('requires a reviewed original miss, valid order, frozen quantity and independ
   expect((await send(coord, { ...request, expectedVersion: 2 })).status).toBe(200);
   expect((await send(approver, decision)).status).toBe(409);
 });
+it('reserves recovery stock once and releases an expired pickup without changing the original campaign', async () => {
+  const { repo, send, issue, clock } = await setup();
+  const siteId = 'site-hall-01';
+  const before = await repo.getStock(schoolId, siteId);
+  const { id } = await issue();
+  expect(await repo.getStock(schoolId, siteId)).toEqual({
+    ...before, availableGrams: before.availableGrams - 500, reservedGrams: before.reservedGrams + 500,
+  });
+  clock(now + 3600000);
+  const release = { action: 'RELEASE', id, expectedVersion: 2 };
+  expect((await send(coord, release)).status).toBe(403);
+  expect((await send(approver, release)).status).toBe(200);
+  expect((await send(approver, release)).status).toBe(409);
+  expect(await repo.getStock(schoolId, siteId)).toEqual(before);
+});
+
 it('enforces site, time, role, code and link expiry and invalidates old passes on reapproval', async () => {
   const { repo, send, issue, clock, request } = await setup();
   const { redeem, token, id } = await issue();

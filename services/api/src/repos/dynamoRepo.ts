@@ -42,6 +42,16 @@ import type {
   StoredNoticeRecord,
 } from './types.js';
 
+import { assertSameReceipt, emptyStock, insufficientStock, stockDelta, type StockBalance, type StockMovement, type StockReceipt } from './stock.js';
+
+type TransactionItems = NonNullable<ConstructorParameters<typeof TransactWriteCommand>[0]['TransactItems']>;
+
+function conditionalFailure(error: unknown, index: number): boolean {
+  const failure = error as { name?: string; CancellationReasons?: { Code?: string }[] };
+  return failure.name === 'TransactionCanceledException' &&
+    failure.CancellationReasons?.[index]?.Code === 'ConditionalCheckFailed';
+}
+
 function encodeCursor(key: Record<string, unknown>): string {
   return Buffer.from(JSON.stringify(key), 'utf8').toString('base64url');
 }
@@ -71,6 +81,56 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
     this.doc = DynamoDBDocumentClient.from(client, {
       marshallOptions: { removeUndefinedValues: true },
     });
+  }
+
+  async getStock(schoolId: string, siteId: string): Promise<StockBalance> {
+    const { Item } = await this.doc.send(new GetCommand({
+      TableName: this.tableName, Key: Keys.stock(schoolId, siteId), ConsistentRead: true,
+    }));
+    return Item ? {
+      availableGrams: Item['availableGrams'] as number,
+      reservedGrams: Item['reservedGrams'] as number,
+      distributedGrams: Item['distributedGrams'] as number,
+    } : { ...emptyStock };
+  }
+
+  async receiveStock(schoolId: string, siteId: string, receipt: StockReceipt): Promise<void> {
+    const key = Keys.stockReceipt(schoolId, siteId, receipt.reference.toUpperCase());
+    try {
+      await this.doc.send(new TransactWriteCommand({ TransactItems: [
+        { Put: { TableName: this.tableName, Item: { ...key, entityType: 'STOCK_RECEIPT', data: receipt },
+          ConditionExpression: 'attribute_not_exists(PK)' } },
+        ...this.stockItems({ schoolId, siteId, kind: 'receive', grams: receipt.grams }),
+      ] }));
+    } catch (error) {
+      if (!conditionalFailure(error, 0)) throw error;
+      const { Item } = await this.doc.send(new GetCommand({ TableName: this.tableName, Key: key, ConsistentRead: true }));
+      if (!Item) throw error;
+      assertSameReceipt(Item['data'] as StockReceipt, receipt);
+    }
+  }
+
+  private stockItems(movement?: StockMovement): TransactionItems {
+    if (!movement) return [];
+    const delta = stockDelta(movement);
+    const minimum = delta.availableGrams < 0 ? 'availableGrams' : delta.reservedGrams < 0 ? 'reservedGrams' : undefined;
+    return [{ Update: {
+      TableName: this.tableName,
+      Key: Keys.stock(movement.schoolId, movement.siteId),
+      UpdateExpression: 'ADD availableGrams :available, reservedGrams :reserved, distributedGrams :distributed',
+      ...(minimum ? { ConditionExpression: `${minimum} >= :minimum` } : {}),
+      ExpressionAttributeValues: {
+        ':available': delta.availableGrams, ':reserved': delta.reservedGrams,
+        ':distributed': delta.distributedGrams,
+        ...(minimum ? { ':minimum': movement.grams } : {}),
+      },
+    } }];
+  }
+
+  private async stockFailure(movement: StockMovement): Promise<never> {
+    const balance = await this.getStock(movement.schoolId, movement.siteId);
+    if (movement.kind === 'reserve') throw insufficientStock(movement.grams, balance.availableGrams);
+    throw new DomainError('INCONSISTENT_HISTORY', 'Recorded stock reservation is missing.');
   }
 
   async getStaffAssignment(cognitoSub: string): Promise<StaffAssignment | null> {
@@ -147,11 +207,12 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
     return Item ? RecoverySchema.parse(Item['data']) : undefined;
   }
 
-  private async writeIntervention(command: TransactWriteCommand) {
+  private async writeIntervention(command: TransactWriteCommand, stock?: StockMovement) {
     try {
       await this.doc.send(command);
       return true;
     } catch (error) {
+      if (stock && !conditionalFailure(error, 0) && conditionalFailure(error, 2)) return this.stockFailure(stock);
       const failure = error as {name?: string; CancellationReasons?: {Code?: string}[]};
       if (failure.name === 'TransactionCanceledException' &&
           failure.CancellationReasons?.some(reason => reason.Code === 'ConditionalCheckFailed')) return false;
@@ -159,7 +220,7 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
     }
   }
 
-  async saveRecovery(row: Recovery) {
+  async saveRecovery(row: Recovery, stock?: StockMovement) {
     const { schoolId, id, version } = row;
     const eventId = id + '#' + String(version).padStart(16, '0');
     return this.writeIntervention(new TransactWriteCommand({ TransactItems: [
@@ -174,7 +235,8 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
       { Put: { TableName: this.tableName, ConditionExpression: 'attribute_not_exists(PK)',
         Item: { ...Keys.intervention(schoolId, 'RECOVERY_EVENT', eventId), entityType: 'RECOVERY_EVENT', data: row },
       }},
-    ] }));
+      ...this.stockItems(stock),
+    ] }), stock);
   }
 
   async listReviews(schoolId: string) {
@@ -669,6 +731,7 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
     expectedVersion: number;
     audit: AuditRecord;
     datesToRelease?: readonly string[];
+    stock?: StockMovement;
   }): Promise<void> {
     const transactItems: NonNullable<
       ConstructorParameters<typeof TransactWriteCommand>[0]['TransactItems']
@@ -708,12 +771,14 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
           ExpressionAttributeValues: { ':cid': params.campaign.campaignId },
         },
       })),
+      ...this.stockItems(params.stock),
     ];
 
     try {
       await this.doc.send(new TransactWriteCommand({ TransactItems: transactItems }));
     } catch (err) {
       if ((err as { name?: string })?.name === 'TransactionCanceledException') {
+        if (params.stock && !conditionalFailure(err, 0) && conditionalFailure(err, transactItems.length - 1)) return this.stockFailure(params.stock);
         throw new DomainError('STALE_VERSION', 'The campaign changed or a pickup was just recorded. Reload and try again.');
       }
       throw err;
@@ -724,6 +789,7 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
     campaign: Campaign;
     expectedVersion: number;
     passes: readonly PassRecord[];
+    stock?: StockMovement;
     audit: AuditRecord;
   }): Promise<{ campaign: Campaign; idempotentReplay: boolean }> {
     const transactItems: NonNullable<
@@ -769,6 +835,7 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
           ConditionExpression: 'attribute_not_exists(PK)',
         },
       })),
+      ...this.stockItems(params.stock),
     ];
 
     try {
@@ -785,6 +852,7 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
         ) {
           return { campaign: current, idempotentReplay: true };
         }
+        if (params.stock && !conditionalFailure(err, 0) && conditionalFailure(err, transactItems.length - 1)) return this.stockFailure(params.stock);
         throw new DomainError('STALE_VERSION', 'Campaign state or version changed before publish.');
       }
       throw err;
@@ -868,6 +936,7 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
     receipt: PassReceipt;
     audit: AuditRecord;
     nowUtc: string;
+    stock?: StockMovement;
   }): Promise<RedeemPassResult> {
     const fingerprint = `${params.operatorSub}|${params.codeDigest}`;
     const reqRecord: PickupRequestRecord = {
@@ -931,6 +1000,7 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
                 },
               },
             },
+            ...this.stockItems(params.stock),
           ],
         }),
       );
@@ -973,6 +1043,7 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
       if (!campaign || campaign.state !== 'PUBLISHED') {
         throw new DomainError('PICKUP_WINDOW_CLOSED', 'Campaign is no longer open for pickup.');
       }
+      if (params.stock && conditionalFailure(err, 4)) return this.stockFailure(params.stock);
       throw new DomainError('STALE_VERSION', 'Concurrent update conflict; please retry.');
     }
   }

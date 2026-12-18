@@ -82,7 +82,7 @@ export function ReviewPanel({ detail, token, onInvalid, onSaved }: Props) {
     <div className={ui.panel}>
       <h3>Follow-up</h3>
       {review.status === 'REVIEWED' ? (
-        <p className={styles.muted}>Reviewed · {review.outcome && outcomes[review.outcome]}</p>
+        <p className={styles.muted}>Review complete · check recovery status below · {review.outcome && outcomes[review.outcome]}</p>
       ) : review.status === 'IN_PROGRESS' && !review.mine ? (
         <p>Another coordinator is responsible for this review.</p>
       ) : (

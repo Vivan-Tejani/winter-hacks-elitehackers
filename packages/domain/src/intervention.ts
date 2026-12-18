@@ -65,6 +65,7 @@ export const RecoveryActionSchema = z.discriminatedUnion('action', [
   existing.extend({ action: z.literal('APPROVE'), verified: z.literal(true) }).strict(),
   existing.extend({ action: z.literal('DECLINE'), reason: reference }).strict(),
   existing.extend({ action: z.literal('PASS') }).strict(),
+  existing.extend({ action: z.literal('RELEASE') }).strict(),
   existing.extend({ action: z.literal('CHECK'), code }).strict(),
   existing.extend({ action: z.literal('REDEEM'), code }).strict(),
 ]);
@@ -87,10 +88,11 @@ export const RecoverySchema = z.object({
   requestedBy: id,
   requestedAt: UtcTimestampSchema,
   version: version.positive(),
-  status: z.enum(['REQUESTED', 'APPROVED', 'DECLINED', 'COLLECTED']),
+  status: z.enum(['REQUESTED', 'APPROVED', 'DECLINED', 'COLLECTED', 'EXPIRED']),
   decidedBy: id.optional(),
   decidedAt: UtcTimestampSchema.optional(),
   reason: reference.optional(),
+  stockReserved: z.boolean().optional(),
   passId: id.optional(),
   codeDigest: id.optional(),
   receipt: PassReceiptSchema.optional(),
@@ -109,6 +111,7 @@ export type RecoveryView = Pick<
   | 'decidedAt'
 > & {
   status: Recovery['status'] | 'EXPIRED';
+  stockReserved?: boolean;
   reference?: string;
   fileId?: string;
   reason?: string;

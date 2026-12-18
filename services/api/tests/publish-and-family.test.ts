@@ -185,6 +185,37 @@ describe('Phase 5 atomic publish, delivery previews, family tokens, and Hindi au
     );
     expect(approverPublish.statusCode).toBe(403);
 
+    // Occupy the original shipment with another approved campaign at the same site.
+    const siteId = approvedCampaign.pickupSite.siteId;
+    await repo.saveCampaign({ ...approvedCampaign, campaignId: 'other-approved' });
+    await repo.publishCampaignWithPasses({
+      campaign: { ...approvedCampaign, campaignId: 'other-approved', state: 'PUBLISHED', version: 4 },
+      expectedVersion: 3,
+      passes: [],
+      audit: { auditId: 'other-audit', campaignId: 'other-approved', action: 'publish',
+        actorSub: coordSub, version: 4, timestamp: '2026-12-18T00:00:00Z' },
+      stock: { schoolId: school.schoolId, siteId, kind: 'reserve', grams: 100_000 },
+    });
+    const publishEvent = makeStaffEvent('POST', '/v1/campaigns/camp-pub-1/actions/publish', coordSub, {
+      expectedVersion: 3,
+    });
+    const shortage = await staffHandler(publishEvent);
+    expect(shortage.statusCode).toBe(409);
+    expect(JSON.parse(shortage.body!).code).toBe('INSUFFICIENT_STOCK');
+    expect(await repo.listCampaignPasses('camp-pub-1')).toEqual([]);
+    expect((await repo.getCampaign('camp-pub-1'))?.state).toBe('APPROVED');
+
+    const shipment = { siteId, grams: snapshot.totalPlannedGrainGrams, reference: 'DEMO-TOPUP-01',
+      requestId: 'ea378f11-8862-4276-aac1-7a1f0045cb83' };
+    expect((await staffHandler(makeStaffEvent('POST', '/v1/stock', approverSub, shipment))).statusCode).toBe(403);
+    const delivery = makeStaffEvent('POST', '/v1/stock', coordSub, shipment);
+    expect((await staffHandler(delivery)).statusCode).toBe(200);
+    expect((await staffHandler(delivery)).statusCode).toBe(200);
+    expect((await staffHandler(makeStaffEvent('POST', '/v1/stock', coordSub, {
+      ...shipment, requestId: 'ea378f11-8862-4276-aac1-7a1f0045cb84',
+    }))).statusCode).toBe(409);
+    expect((await repo.getStock(school.schoolId, siteId)).availableGrams).toBe(snapshot.totalPlannedGrainGrams);
+
     // Coordinator publishes atomically
     const pub1 = await staffHandler(
       makeStaffEvent('POST', '/v1/campaigns/camp-pub-1/actions/publish', coordSub, {
@@ -206,6 +237,9 @@ describe('Phase 5 atomic publish, delivery previews, family tokens, and Hindi au
     expect(pubRetry.statusCode).toBe(200);
     expect(JSON.parse(pubRetry.body!).idempotentReplay).toBe(true);
     expect(await repo.listCampaignPasses('camp-pub-1')).toHaveLength(7);
+    expect(await repo.getStock(school.schoolId, siteId)).toEqual({
+      availableGrams: 0, reservedGrams: 100_000 + snapshot.totalPlannedGrainGrams, distributedGrams: 0,
+    });
 
     // Only coordinator can read /passes delivery previews
     const approverPreviews = await staffHandler(

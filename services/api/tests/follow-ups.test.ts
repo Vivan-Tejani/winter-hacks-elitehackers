@@ -15,7 +15,7 @@ import { buildMissedPickupReport } from '../src/reports/followUps.js';
 import { DynamoPoshanPassRepository } from '../src/repos/dynamoRepo.js';
 import { MemoryPoshanPassRepository } from '../src/repos/memoryRepo.js';
 import { SAMPLE_SCHOOL_DIR, seedFixturesIntoRepository } from '../src/seed.js';
-import { seedPastCampaigns } from '../src/seedPastCampaigns.js';
+import { SAMPLE_HISTORY_SCHOOL, SAMPLE_HISTORY_STAFF, seedPastCampaigns } from '../src/seedPastCampaigns.js';
 
 const repo = new MemoryPoshanPassRepository();
 const nowMs = Date.parse('2026-12-18T00:00:00Z');
@@ -32,6 +32,8 @@ beforeAll(async () => {
     storage,
     textractStarter: new MemoryTextractStarter(repo, storage),
     tokenSecret: new MemoryTokenSecret(),
+    putDocument: (key, bytes) => { storage.putObject(key, bytes); },
+    staffSubs: SAMPLE_HISTORY_STAFF, schoolId: SAMPLE_HISTORY_SCHOOL,
   });
   staff = (await repo.getStaffAssignment('demo-sub-coordinator-01'))!;
   const { items } = await repo.listCampaignsBySchool(staff.schoolId);

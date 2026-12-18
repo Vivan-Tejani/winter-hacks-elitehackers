@@ -28,6 +28,13 @@ export async function seedFixturesIntoRepository(
 ): Promise<void> {
   const school = SchoolSchema.parse(readJsonFixture(fixturesDir, 'school.json'));
   await repo.upsertSchool(school);
+  for (const site of school.pickupSites) {
+    await repo.receiveStock(school.schoolId, site.siteId, {
+      requestId: 'initial-synthetic-stock', grams: 100_000,
+      reference: 'Opening stock (synthetic fixture)', actorSub: 'fixture-seed',
+      receivedAt: '2026-01-01T00:00:00.000Z',
+    });
+  }
 
   const staffList = readJsonFixture<unknown[]>(fixturesDir, 'staff-users.json').map((item) =>
     StaffAssignmentSchema.parse(item),

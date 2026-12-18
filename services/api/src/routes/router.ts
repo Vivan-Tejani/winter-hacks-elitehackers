@@ -215,6 +215,34 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
         });
       }
 
+      if (path === '/v1/stock' && (method === 'GET' || method === 'POST')) {
+        const auth = await authenticateStaffRequest(event, deps.repo, authOpts);
+        const { staff } = auth;
+        const school = await deps.repo.getSchool(staff.schoolId);
+        if (!school || school.districtId !== staff.districtId ||
+          (staff.role !== 'COORDINATOR' && (method === 'POST' || staff.role !== 'APPROVER'))) {
+          throw new DomainError('FORBIDDEN', 'Stock is outside your assignment.');
+        }
+        const input = method === 'POST' ? parseJsonBody(event, z.object({
+          siteId: z.string().min(1),
+          grams: z.number().int().positive().max(10_000_000),
+          reference: z.string().trim().min(3).max(100),
+          requestId: z.string().uuid(),
+        }).strict()) : undefined;
+        const siteId = input?.siteId ?? event.queryStringParameters?.['siteId'];
+        if (!siteId || !school.pickupSites.some(site => site.siteId === siteId)) {
+          throw new DomainError('NOT_FOUND', 'Pickup site not found.');
+        }
+        if (input) {
+          await deps.repo.receiveStock(staff.schoolId, siteId, {
+            requestId: input.requestId, grams: input.grams, reference: input.reference,
+            actorSub: auth.cognitoSub, receivedAt: nowIso(),
+          });
+        }
+        return jsonResponse(200, { balance: await deps.repo.getStock(staff.schoolId, siteId) },
+          { 'cache-control': 'no-store' });
+      }
+
       if (method === 'GET' && path === '/v1/me') {
         const auth = await authenticateStaffRequest(event, deps.repo, authOpts);
         const school = await deps.repo.getSchool(auth.staff.schoolId);
@@ -827,9 +855,13 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
           }));
 
           const pubResult = await deps.repo.publishCampaignWithPasses({
-            campaign: result.campaign,
+            campaign: { ...result.campaign, stockBacked: true },
             expectedVersion: body.expectedVersion,
             passes,
+            stock: {
+              schoolId: existing.schoolId, siteId: existing.pickupSite.siteId, kind: 'reserve',
+              grams: result.campaign.snapshot.totalPlannedGrainGrams,
+            },
             audit,
           });
 
@@ -848,10 +880,15 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
             audit,
           });
         } else {
+          const remaining = (existing.snapshot?.totalPlannedGrainGrams ?? 0) - existing.collectedGrainGrams;
           await deps.repo.transitionCampaignWithAudit({
             campaign: result.campaign,
             expectedVersion: body.expectedVersion,
             audit,
+            ...(existing.stockBacked && existing.state === 'PUBLISHED' && remaining > 0 &&
+              (action === 'close' || action === 'cancel')
+              ? { stock: { schoolId: existing.schoolId, siteId: existing.pickupSite.siteId, kind: 'release', grams: remaining } }
+              : {}),
             ...(result.releaseReservedDates && result.campaign.snapshot
               ? { datesToRelease: result.campaign.snapshot.approvedWorkingDates }
               : {}),
@@ -1068,6 +1105,9 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
             timestamp: tsIso,
           },
           nowUtc: tsIso,
+          ...(campaign.stockBacked ? { stock: {
+            schoolId: campaign.schoolId, siteId: campaign.pickupSite.siteId, kind: 'collect', grams: pass.grainGrams,
+          } } : {}),
         });
 
         return jsonResponse(200, {

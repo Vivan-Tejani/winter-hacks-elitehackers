@@ -1,3 +1,6 @@
+import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { S3DocumentStorage, SecretsManagerTokenSecret } from '../adapters/awsAdapters.js';
+import { seedPastCampaigns } from '../seedPastCampaigns.js';
 import type { StaffRole } from '@poshanpass/domain';
 import { DynamoPoshanPassRepository } from '../repos/dynamoRepo.js';
 import { SAMPLE_SCHOOL_DIR, seedFixturesIntoRepository } from '../seed.js';
@@ -23,6 +26,28 @@ if (new Set(Object.values(staffSubs)).size !== 3) {
   throw new Error('Each staff role needs its own Cognito user: the three subs must be different.');
 }
 
+const withHistory = process.argv.includes('--with-history');
+if (withHistory && !/^poshanpass-(dev|demo)$/.test(tableName)) {
+  throw new Error('Synthetic history can only be seeded into a PoshanPass dev or demo table.');
+}
 const repo = new DynamoPoshanPassRepository(tableName);
 await seedFixturesIntoRepository(repo, SAMPLE_SCHOOL_DIR, staffSubs);
 console.log(`Seeded the PoshanPass sample school into DynamoDB table "${tableName}".`);
+
+if (withHistory) {
+  const bucket = getSetting('--documents-bucket', 'DOCUMENTS_BUCKET', 'the stack DocumentsBucketName');
+  const secretArn = getSetting('--token-secret-arn', 'TOKEN_SECRET_ARN', 'the stack TokenSecretArn');
+  const s3 = new S3Client({});
+  await seedPastCampaigns({
+    repo,
+    staffSubs,
+    schoolId: 'school-demo-01',
+    storage: new S3DocumentStorage(bucket, s3),
+    textractStarter: { async startTextDetection({ attempt }) { return { jobId: attempt.attemptId }; } },
+    tokenSecret: new SecretsManagerTokenSecret(secretArn),
+    async putDocument(key, bytes) {
+      await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: bytes, ContentType: 'application/pdf' }));
+    },
+  });
+  console.log('Seeded synthetic closed campaigns for missed-pickup and recovery demos.');
+}

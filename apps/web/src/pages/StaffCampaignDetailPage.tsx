@@ -1,3 +1,4 @@
+import { StockPanel } from '../components/StockPanel.js';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { ApprovalOrder, Campaign, NoticeRecord } from '@poshanpass/domain';
@@ -256,6 +257,11 @@ export function StaffCampaignDetailPage() {
         </div>
       </div>
       <CampaignSteps state={state} />
+      {(role === 'COORDINATOR' || role === 'APPROVER') && (
+        <StockPanel key={campaign.pickupSite.siteId} token={token} siteId={campaign.pickupSite.siteId}
+          canRecord={role === 'COORDINATOR'} refresh={reloadCount}
+          {...(state === 'APPROVED' && snapshot ? { requiredGrams: snapshot.totalPlannedGrainGrams } : {})} />
+      )}
 
       {loadError && (
         <div className={styles.errorBox} role="alert">

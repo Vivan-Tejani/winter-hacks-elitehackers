@@ -66,6 +66,23 @@ Pages:
 - `http://localhost:5173/staff/campaigns/:id/pickup` — Pickup counter
 - `http://localhost:5173/pass` — Family pass (`/pass#<token>`)
 
+### Foodgrain stock
+
+On a campaign, the school coordinator can record a verified grain delivery against the pickup site. Use a distinct delivery reference for each shipment. Available stock is reserved when a campaign publishes or a recovery is approved. Insufficient unreserved stock blocks issuance without changing any approved quantities. Collection consumes the reservation. Closing or cancelling a campaign releases its uncollected allocation, and an approver can release an expired recovery reservation. Original collection counts stay separate from recoveries.
+
+### Seed the recovery demo on AWS
+
+The standard seed adds the synthetic school, staff, roster, and opening stock. To include the two closed demo campaigns with missed pickups, run this against a PoshanPass dev or demo stack using its CloudFormation outputs and three distinct Cognito user subs:
+
+```bash
+AWS_REGION=ap-south-1 TABLE_NAME=poshanpass-dev \
+DOCUMENTS_BUCKET=<DocumentsBucketName> TOKEN_SECRET_ARN=<TokenSecretArn> \
+COORDINATOR_SUB=<sub> APPROVER_SUB=<sub> OPERATOR_SUB=<sub> \
+npm --workspace=@poshanpass/api run seed:dynamo -- --with-history
+```
+
+Use one seed process at a time. The command resumes matching synthetic campaigns and skips ones already closed. It writes genuine sample PDF objects and uses manual notice confirmation for this historical fixture. Test live Textract separately with a new upload. The in-app reminder inbox works on demand. The daily job stays disabled until the stack is deployed with `EnableReminderSchedule=true`.
+
 ### Try a missed pickup review
 
 Sign in as Coordinator, choose **View students**, expand **BV-01** and select **Start follow-up**. Record a simulated contact attempt and the next check date in India. Choose **Complete review** and an outcome to move the student to **Reviewed**. The demo queue drops from three students to two. Collections stay at 120 of 124. A newly closed campaign with another missed pickup brings the student back to the queue.

@@ -1,3 +1,4 @@
+import { StockPanel } from '../components/StockPanel.js';
 import { useCallback, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { RecoveryAction, RecoveryView, ReviewDetail, StaffRole } from '@poshanpass/domain';
@@ -398,15 +399,15 @@ function RecoveryCard({
         key.current = crypto.randomUUID();
       } else {
         try {
-          const result = await post<{ item: RecoveryView }>(
+          const result = await post<{ item: RecoveryView; idempotentReplay: boolean }>(
             token,
             { ...base, action: 'REDEEM', code: digits },
             key.current,
           );
           done(
-            'Handover confirmed · ' +
-              formatGrams(result.item.grainGrams) +
-              ' · Check the receipt and hand over only once.',
+            result.idempotentReplay
+              ? 'Original receipt recovered. Do not repeat the handover if grain was already given.'
+              : 'New receipt recorded · ' + formatGrams(result.item.grainGrams) + ' · Hand over once.',
           );
         } catch (err) {
           if (!(err instanceof ApiClientError) || err.statusCode >= 500) setUncertain(true);
@@ -444,6 +445,15 @@ function RecoveryCard({
         <p className={styles.successBox + ' ' + ui.receipt}>
           Receipt {row.receipt.receiptId} · {formatIst(row.receipt.collectedAt)}
         </p>
+      )}
+      {role === 'APPROVER' && row.status === 'REQUESTED' && (
+        <StockPanel token={token} siteId={row.pickupSite.siteId} canRecord={false} requiredGrams={row.grainGrams} />
+      )}
+      {role === 'APPROVER' && row.status === 'EXPIRED' && row.stockReserved && (
+        <button type="button" className={styles.buttonSecondary} disabled={busy} onClick={() => void save(async () => {
+          await post(token, { ...base, action: 'RELEASE' });
+          done('Expired reservation released back to available stock.');
+        })}>Release unused stock</button>
       )}
       {role === 'APPROVER' && row.status === 'REQUESTED' && row.fileId && (
         <>

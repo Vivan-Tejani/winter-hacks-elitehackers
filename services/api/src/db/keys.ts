@@ -2,6 +2,12 @@
  * Single-table DynamoDB key builders matching Build Guide Section 2.
  */
 export const Keys = {
+  stock: (schoolId: string, siteId: string) => ({
+    PK: `SCHOOL#${schoolId}`, SK: `STOCK#${encodeURIComponent(siteId)}`,
+  }),
+  stockReceipt: (schoolId: string, siteId: string, reference: string) => ({
+    PK: `SCHOOL#${schoolId}`, SK: `STOCK_RECEIPT#${encodeURIComponent(siteId)}#${encodeURIComponent(reference)}`,
+  }),
   staffProfile: (cognitoSub: string) => ({
     PK: `STAFF#${cognitoSub}`,
     SK: 'PROFILE',

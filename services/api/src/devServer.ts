@@ -11,7 +11,7 @@ import { MemoryPoshanPassRepository } from './repos/memoryRepo.js';
 import { createFamilyHttpHandler, createStaffHttpHandler } from './routes/router.js';
 import { SAMPLE_SCHOOL_DIR, seedFixturesIntoRepository } from './seed.js';
 import { runReminders } from './reports/reminders.js';
-import { seedPastCampaigns } from './seedPastCampaigns.js';
+import { SAMPLE_HISTORY_SCHOOL, SAMPLE_HISTORY_STAFF, seedPastCampaigns } from './seedPastCampaigns.js';
 
 const ALLOWED_LOCAL_ORIGINS = new Set([
   'http://localhost:5173',
@@ -80,7 +80,11 @@ export async function createLocalDevServer() {
   const textractStarter = new MemoryTextractStarter(repo, storage);
   const tokenSecret = new MemoryTokenSecret();
   const audio = new MemoryAudioSynthesisAdapter();
-  await seedPastCampaigns({ repo, storage, textractStarter, tokenSecret });
+  await seedPastCampaigns({
+    repo, storage, textractStarter, tokenSecret, schoolId: SAMPLE_HISTORY_SCHOOL,
+    putDocument: (key, bytes) => { storage.putObject(key, bytes); },
+    staffSubs: SAMPLE_HISTORY_STAFF,
+  });
 
   const staffHandler = createStaffHttpHandler({
     repo,

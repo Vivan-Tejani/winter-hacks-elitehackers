@@ -1,15 +1,16 @@
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
-import type {
-  MemoryDocumentStorage,
-  MemoryTextractStarter,
-  MemoryTokenSecret,
-} from './adapters/memoryAdapters.js';
+import type { Campaign, StaffRole } from '@poshanpass/domain';
+import type { DocumentStoragePort, TextractStarterPort, TokenSecretPort } from './adapters/ports.js';
 import type { PoshanPassRepository } from './repos/types.js';
 import { createStaffHttpHandler } from './routes/router.js';
 
-const COORDINATOR = 'demo-sub-coordinator-01';
-const APPROVER = 'demo-sub-approver-01';
-const OPERATOR = 'demo-sub-operator-01';
+export const SAMPLE_HISTORY_SCHOOL = 'school-demo-01';
+export const SAMPLE_HISTORY_STAFF: Record<StaffRole, string> = {
+  COORDINATOR: 'demo-sub-coordinator-01',
+  APPROVER: 'demo-sub-approver-01',
+  OPERATOR: 'demo-sub-operator-01',
+};
+
 const ALL_BANDS = ['BAL_VATIKA', 'PRIMARY', 'UPPER_PRIMARY'];
 
 /** Earlier closures of the sample school. `missed` families never came to collect. */
@@ -63,15 +64,19 @@ function pdf(lines: string[]): Uint8Array {
 }
 
 /**
- * Gives the local sample school some history. Every step goes through the real staff API with a
+ * Gives the synthetic sample school some history. Every step goes through the real staff API with a
  * clock set in the past, so totals, receipts and audit entries are produced, not typed in.
  */
 export async function seedPastCampaigns(deps: {
   repo: PoshanPassRepository;
-  storage: MemoryDocumentStorage;
-  textractStarter: MemoryTextractStarter;
-  tokenSecret: MemoryTokenSecret;
+  storage: DocumentStoragePort;
+  textractStarter: TextractStarterPort;
+  tokenSecret: TokenSecretPort;
+  putDocument(key: string, bytes: Uint8Array): void | Promise<void>;
+  staffSubs: Record<StaffRole, string>;
+  schoolId: string;
 }): Promise<void> {
+  const { COORDINATOR, APPROVER, OPERATOR } = deps.staffSubs;
   let clock = 0;
   const handler = createStaffHttpHandler({
     ...deps,
@@ -111,7 +116,7 @@ export async function seedPastCampaigns(deps: {
       '/v1/files',
       { purpose, contentType: 'application/pdf' },
     );
-    deps.storage.putObject(file.s3Key, pdf(lines));
+    await deps.putDocument(file.s3Key, pdf(lines));
     await call(COORDINATOR, 'POST', `/v1/files/${file.fileId}/complete`);
     return file.fileId;
   };
@@ -122,82 +127,111 @@ export async function seedPastCampaigns(deps: {
     };
     clock = Date.parse(past.uploadedAt);
 
-    const { notice } = await call<{ notice: { noticeId: string } }>(
-      COORDINATOR,
-      'POST',
-      '/v1/notices',
-      {
-        fileId: await upload('CLOSURE_NOTICE', [
-          'OFFICE OF THE DISTRICT EDUCATION OFFICER, CHANDANPUR',
-          `Order No: ${past.notice}`,
-          `Schools closed for Bal Vatika and Classes I to VIII due to ${past.reason} on:`,
-          past.dates.join(', '),
-          'Sample document made for PoshanPass. Not an official order.',
-        ]),
-      },
-    );
-    minutes(4);
-    await call(COORDINATOR, 'PATCH', `/v1/notices/${notice.noticeId}`, {
-      issuer: 'Office of the District Education Officer, Chandanpur',
-      orderReference: past.notice,
-      confirmedDates: past.dates,
-      coveredBands: ALL_BANDS,
-      closureCause: past.cause,
-    });
-
-    minutes(35);
-    const { approval } = await call<{ approval: { approvalId: string } }>(
-      COORDINATOR,
-      'POST',
-      '/v1/approvals',
-      {
-        fileId: await upload('APPROVAL_ORDER', [
-          'OFFICE OF THE DISTRICT COLLECTOR, CHANDANPUR',
-          `Order No: ${past.order}`,
-          'Foodgrain distribution approved for Bal Vatika and Classes I to VIII on:',
-          past.dates.join(', '),
-          'Sample document made for PoshanPass. Not an official order.',
-        ]),
-        issuer: 'Office of the District Collector, Chandanpur',
-        orderReference: past.order,
-        approvedDates: past.dates,
-        approvedBands: ALL_BANDS,
-      },
-    );
-    minutes(6);
-    const { campaign } = await call<{ campaign: { campaignId: string } }>(
-      COORDINATOR,
-      'POST',
-      '/v1/campaigns',
-      {
-        noticeId: notice.noticeId,
-        approvalId: approval.approvalId,
-        policyJurisdiction: 'DEMO-DIST-SIM',
-        policyVersion: 1,
-        selectedDates: past.dates,
-        selectedBands: ALL_BANDS,
-        pickupSiteId: 'site-hall-01',
-        pickupWindow: {
-          startsAt: past.opensAt,
-          endsAt: past.closesAt,
-          timezone: 'Asia/Kolkata',
+    const createHistory = async () => {
+      const { notice } = await call<{ notice: { noticeId: string } }>(
+        COORDINATOR,
+        'POST',
+        '/v1/notices',
+        {
+          fileId: await upload('CLOSURE_NOTICE', [
+            'OFFICE OF THE DISTRICT EDUCATION OFFICER, CHANDANPUR',
+            `Order No: ${past.notice}`,
+            `Schools closed for Bal Vatika and Classes I to VIII due to ${past.reason} on:`,
+            past.dates.join(', '),
+            'Sample document made for PoshanPass. Not an official order.',
+          ]),
         },
-      },
-    );
-    const path = `/v1/campaigns/${campaign.campaignId}`;
-    const act = (sub: string, action: string, expectedVersion: number) =>
-      call(sub, 'POST', `${path}/actions/${action}`, { expectedVersion });
+      );
+      minutes(4);
+      await call(COORDINATOR, 'PATCH', `/v1/notices/${notice.noticeId}`, {
+        issuer: 'Office of the District Education Officer, Chandanpur',
+        orderReference: past.notice,
+        confirmedDates: past.dates,
+        coveredBands: ALL_BANDS,
+        closureCause: past.cause,
+      });
 
-    minutes(3);
-    await act(COORDINATOR, 'submit', 1);
-    minutes(92);
-    await call(APPROVER, 'PATCH', `/v1/approvals/${approval.approvalId}`, { status: 'VERIFIED' });
-    minutes(2);
-    await act(APPROVER, 'approve', 2);
-    minutes(18);
-    await act(COORDINATOR, 'publish', 3);
+      minutes(35);
+      const { approval } = await call<{ approval: { approvalId: string } }>(
+        COORDINATOR,
+        'POST',
+        '/v1/approvals',
+        {
+          fileId: await upload('APPROVAL_ORDER', [
+            'OFFICE OF THE DISTRICT COLLECTOR, CHANDANPUR',
+            `Order No: ${past.order}`,
+            'Foodgrain distribution approved for Bal Vatika and Classes I to VIII on:',
+            past.dates.join(', '),
+            'Sample document made for PoshanPass. Not an official order.',
+          ]),
+          issuer: 'Office of the District Collector, Chandanpur',
+          orderReference: past.order,
+          approvedDates: past.dates,
+          approvedBands: ALL_BANDS,
+        },
+      );
+      minutes(6);
+      const { campaign } = await call<{ campaign: Campaign }>(
+        COORDINATOR,
+        'POST',
+        '/v1/campaigns',
+        {
+          noticeId: notice.noticeId,
+          approvalId: approval.approvalId,
+          policyJurisdiction: 'DEMO-DIST-SIM',
+          policyVersion: 1,
+          selectedDates: past.dates,
+          selectedBands: ALL_BANDS,
+          pickupSiteId: 'site-hall-01',
+          pickupWindow: {
+            startsAt: past.opensAt,
+            endsAt: past.closesAt,
+            timezone: 'Asia/Kolkata',
+          },
+        },
+      );
+      return campaign;
+    };
+    let campaign: Campaign | undefined;
+    let cursor: string | null = null;
+    do {
+      const page = await deps.repo.listCampaignsBySchool(deps.schoolId, { cursor });
+      for (const candidate of page.items) {
+        if (!candidate.snapshot) continue;
+        const notice = await deps.repo.getNotice(deps.schoolId, candidate.snapshot.noticeId);
+        if (notice?.orderReference === past.notice) {
+          campaign = await deps.repo.getCampaign(candidate.campaignId) ?? undefined;
+          break;
+        }
+      }
+      cursor = page.nextCursor;
+    } while (!campaign && cursor);
+    if (campaign?.state === 'CLOSED') continue;
+    let activeCampaign = campaign ?? await createHistory();
+    const path = `/v1/campaigns/${activeCampaign.campaignId}`;
+    const act = async (sub: string, action: string) => {
+      const result = await call<{ campaign: Campaign }>(sub, 'POST', `${path}/actions/${action}`,
+        { expectedVersion: activeCampaign.version });
+      activeCampaign = result.campaign;
+    };
 
-    const { items } = await call<{ items: { groupedCode: string }[] }>(
+    if (activeCampaign.state === 'DRAFT') {
+      minutes(3);
+      await act(COORDINATOR, 'submit');
+    }
+    if (activeCampaign.state === 'IN_REVIEW') {
+      minutes(92);
+      await call(APPROVER, 'PATCH', `/v1/approvals/${activeCampaign.snapshot!.approvalId}`, { status: 'VERIFIED' });
+      minutes(2);
+      await act(APPROVER, 'approve');
+    }
+    if (activeCampaign.state === 'APPROVED') {
+      minutes(18);
+      await act(COORDINATOR, 'publish');
+    }
+    if (activeCampaign.state !== 'PUBLISHED') throw new Error('Unexpected synthetic history campaign state.');
+
+    const { items } = await call<{ items: { groupedCode: string; state: string; studentRef: string }[] }>(
       COORDINATOR,
       'GET',
       `${path}/passes`,
@@ -205,15 +239,19 @@ export async function seedPastCampaigns(deps: {
       { query: { limit: '80' } },
     );
     clock = Date.parse(past.opensAt);
+    const byCode = await deps.repo.listCampaignPasses(activeCampaign.campaignId);
+    const order = new Map(byCode.map((pass) => [pass.studentRef, pass.studentId]));
+    items.sort((a, b) => order.get(a.studentRef)!.localeCompare(order.get(b.studentRef)!));
     for (const [i, pass] of items.slice(past.missed).entries()) {
+      if (pass.state === 'COLLECTED') continue;
       minutes(1 + (i % 4));
       await call(OPERATOR, 'POST', `${path}/pickup/redeem`, { code: pass.groupedCode }, {
-        headers: { 'idempotency-key': `seed-${campaign.campaignId}-${i}` },
+        headers: { 'idempotency-key': `seed-${activeCampaign.campaignId}-${i}` },
       });
     }
 
     clock = Date.parse(past.closesAt);
     minutes(45);
-    await act(APPROVER, 'close', 4);
+    await act(APPROVER, 'close');
   }
 }

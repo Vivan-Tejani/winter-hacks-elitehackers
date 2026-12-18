@@ -29,6 +29,7 @@ export const ERROR_CODES = {
   NOT_FOUND: { status: 404 },
   PASS_UNAVAILABLE: { status: 404 },
   STALE_VERSION: { status: 409 },
+  INSUFFICIENT_STOCK: { status: 409 },
   INCONSISTENT_HISTORY: { status: 409 },
   INVALID_STATE_TRANSITION: { status: 409 },
   DATE_OVERLAP_CONFLICT: { status: 409 },

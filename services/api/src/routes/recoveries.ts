@@ -17,6 +17,7 @@ import {
   signFamilyToken,
   type FamilyTokenClaims,
 } from '../crypto/tokens.js';
+import type { StockMovement } from '../repos/stock.js';
 import type { TokenSecretPort } from '../adapters/ports.js';
 
 function denied(): never {
@@ -54,6 +55,7 @@ function project(row: Recovery, staff: StaffAssignment, now: number): RecoveryVi
     requestedAt,
     decidedAt,
     status: recoveryStatus(row, now),
+    ...(row.stockReserved ? { stockReserved: true } : {}),
     ...(staff.role === 'OPERATOR' ? {} : { reference, fileId, ...(reason ? { reason } : {}) }),
     ...(staff.role === 'COORDINATOR'
       ? { studentRef: row.studentRef, studentId: row.studentId, campaignId: row.campaignId }
@@ -124,8 +126,8 @@ export async function recoveries(
   const at = new Date(now).toISOString();
   const actor = staff.cognitoSub;
   const version = input.expectedVersion + 1;
-  const commit = async (row: Recovery) => {
-    if (!(await repo.saveRecovery(RecoverySchema.parse(row)))) return stale();
+  const commit = async (row: Recovery, stock?: StockMovement) => {
+    if (!(await repo.saveRecovery(RecoverySchema.parse(row), stock))) return stale();
     return { item: project(row, staff, now) };
   };
   if (input.action === 'REQUEST') {
@@ -173,7 +175,7 @@ export async function recoveries(
       requestedAt: at,
       version,
       status: 'REQUESTED',
-    });
+    }, old?.stockReserved ? { schoolId, siteId: old.pickupSite.siteId, kind: 'release', grams: old.grainGrams } : undefined);
   }
   const row = await repo.getRecovery(schoolId, input.id);
   if (!row || row.id !== input.id || row.schoolId !== schoolId || row.districtId !== districtId)
@@ -206,7 +208,7 @@ export async function recoveries(
       saved.codeDigest === digest &&
       saved.version === version;
     if (row.status === 'COLLECTED') {
-      if (action === 'REDEEM' && replay(row)) return { item: project(row, staff, now) };
+      if (action === 'REDEEM' && replay(row)) return { item: project(row, staff, now), idempotentReplay: true };
       throw new DomainError('ALREADY_COLLECTED', 'Recovery already collected.');
     }
     if (row.status !== 'APPROVED' || row.version !== input.expectedVersion) return stale();
@@ -220,6 +222,7 @@ export async function recoveries(
       ...row,
       version,
       status: 'COLLECTED',
+      stockReserved: false,
       requestKey: key,
       receipt: {
         receiptId: 'recovery-' + randomUUID(),
@@ -228,9 +231,12 @@ export async function recoveries(
         grainGrams: row.grainGrams,
       },
     });
-    if (await repo.saveRecovery(saved)) return { item: project(saved, staff, now) };
+    const stock = row.stockReserved
+      ? { schoolId, siteId: row.pickupSite.siteId, kind: 'collect' as const, grams: row.grainGrams }
+      : undefined;
+    if (await repo.saveRecovery(saved, stock)) return { item: project(saved, staff, now), idempotentReplay: false };
     const current = await repo.getRecovery(schoolId, row.id);
-    if (current && replay(current)) return { item: project(current, staff, now) };
+    if (current && replay(current)) return { item: project(current, staff, now), idempotentReplay: true };
     return stale();
   }
   if (input.expectedVersion !== row.version) return stale();
@@ -247,6 +253,11 @@ export async function recoveries(
   }
   assertStaffAuthorized(staff, 'recovery:decide', school);
   if (row.requestedBy === actor) return denied();
+  if (action === 'RELEASE') {
+    if (recoveryStatus(row, now) !== 'EXPIRED' || !row.stockReserved) return stale();
+    return commit({ ...row, status: 'EXPIRED', stockReserved: false, version, decidedBy: actor, decidedAt: at },
+      { schoolId, siteId: row.pickupSite.siteId, kind: 'release', grams: row.grainGrams });
+  }
   if (recoveryStatus(row, now) !== 'REQUESTED') return stale();
   const decision = { ...row, decidedBy: actor, decidedAt: at, version };
   if (input.action === 'DECLINE')
@@ -281,7 +292,8 @@ export async function recoveries(
     counter: 0,
   });
   const codeDigest = computeCodeDigest({ secret, campaignId: passId, code });
-  return commit({ ...decision, status: 'APPROVED', passId, codeDigest });
+  return commit({ ...decision, status: 'APPROVED', passId, codeDigest, stockReserved: true },
+    { schoolId, siteId: row.pickupSite.siteId, kind: 'reserve', grams: row.grainGrams });
 }
 
 // Called only after signature and expiry verification by the family handler.

@@ -13,6 +13,7 @@ import type {
   StaffAssignment,
 } from '@poshanpass/domain';
 import type { NoticeOcrSuggestions, OcrAttemptRecord } from '@poshanpass/ocr';
+import type { StockBalance, StockMovement, StockReceipt } from './stock.js';
 import type { AllowedContentType } from '../files/validator.js';
 
 export type FilePurpose = 'CLOSURE_NOTICE' | 'APPROVAL_ORDER' | 'RECOVERY_ORDER';
@@ -65,11 +66,13 @@ export interface CampaignPage {
 }
 
 export interface PoshanPassRepository {
+  getStock(schoolId: string, siteId: string): Promise<StockBalance>;
+  receiveStock(schoolId: string, siteId: string, receipt: StockReceipt): Promise<void>;
   recordAlert(schoolId: string, alert: Alert): Promise<boolean>;
   listAlerts(schoolId: string): Promise<Alert[]>;
   listRecoveries(schoolId: string): Promise<Recovery[]>;
   getRecovery(schoolId: string, id: string): Promise<Recovery | undefined>;
-  saveRecovery(row: Recovery): Promise<boolean>;
+  saveRecovery(row: Recovery, stock?: StockMovement): Promise<boolean>;
   listReviews(schoolId: string): Promise<ReviewRecord[]>;
   getReview(schoolId: string, studentId: string): Promise<ReviewRecord | undefined>;
   listReviewEvents(schoolId: string, studentId: string): Promise<ReviewEvent[]>;
@@ -131,11 +134,13 @@ export interface PoshanPassRepository {
     expectedVersion: number;
     audit: AuditRecord;
     datesToRelease?: readonly string[];
+    stock?: StockMovement;
   }): Promise<void>;
   publishCampaignWithPasses(params: {
     campaign: Campaign;
     expectedVersion: number;
     passes: readonly PassRecord[];
+    stock?: StockMovement;
     audit: AuditRecord;
   }): Promise<{ campaign: Campaign; idempotentReplay: boolean }>;
   listCampaignPasses(campaignId: string): Promise<PassRecord[]>;
@@ -149,6 +154,7 @@ export interface PoshanPassRepository {
     receipt: PassReceipt;
     audit: AuditRecord;
     nowUtc: string;
+    stock?: StockMovement;
   }): Promise<RedeemPassResult>;
   listAuditEvents(campaignId: string): Promise<AuditRecord[]>;
 }

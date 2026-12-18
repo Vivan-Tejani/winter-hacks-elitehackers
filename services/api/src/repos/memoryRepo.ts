@@ -23,6 +23,8 @@ import type {
   StoredNoticeRecord,
 } from './types.js';
 
+import { assertSameReceipt, emptyStock, insufficientStock, stockDelta, type StockBalance, type StockMovement, type StockReceipt } from './stock.js';
+
 interface StoredCampaign {
   campaign: Campaign;
   createdAtIso: string;
@@ -46,6 +48,35 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
   private readonly pickupRequests = new Map<string, PickupRequestRecord>();
   private readonly rateLimits = new Map<string, number>();
   private readonly auditsByCampaign = new Map<string, AuditRecord[]>();
+
+  private readonly stock = new Map<string, StockBalance>();
+  private readonly stockReceipts = new Map<string, StockReceipt>();
+
+  async getStock(schoolId: string, siteId: string): Promise<StockBalance> {
+    return { ...(this.stock.get(JSON.stringify([schoolId, siteId])) ?? emptyStock) };
+  }
+
+  async receiveStock(schoolId: string, siteId: string, receipt: StockReceipt): Promise<void> {
+    const key = JSON.stringify([schoolId, siteId, receipt.reference.toUpperCase()]);
+    const saved = this.stockReceipts.get(key);
+    if (saved) return assertSameReceipt(saved, receipt);
+    this.applyStock({ schoolId, siteId, kind: 'receive', grams: receipt.grams });
+    this.stockReceipts.set(key, { ...receipt });
+  }
+
+  private applyStock(movement: StockMovement): void {
+    const key = JSON.stringify([movement.schoolId, movement.siteId]);
+    const current = this.stock.get(key) ?? emptyStock;
+    const delta = stockDelta(movement);
+    const result = {
+      availableGrams: current.availableGrams + delta.availableGrams,
+      reservedGrams: current.reservedGrams + delta.reservedGrams,
+      distributedGrams: current.distributedGrams + delta.distributedGrams,
+    };
+    if (result.availableGrams < 0) throw insufficientStock(movement.grams, current.availableGrams);
+    if (result.reservedGrams < 0) throw new DomainError('INCONSISTENT_HISTORY', 'Recorded stock reservation is missing.');
+    this.stock.set(key, result);
+  }
 
   async getStaffAssignment(cognitoSub: string): Promise<StaffAssignment | null> {
     return this.staffBySub.get(cognitoSub) ?? null;
@@ -80,10 +111,11 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
     return structuredClone(this.recoveryEvents.get(schoolId)?.get(id)?.at(-1));
   }
 
-  async saveRecovery(row: Recovery) {
+  async saveRecovery(row: Recovery, stock?: StockMovement) {
     const records = this.recoveryEvents.get(row.schoolId) ?? new Map<string, Recovery[]>();
     const events = records.get(row.id) ?? [];
     if (events.length !== row.version - 1 || events.at(-1)?.status === 'COLLECTED') return false;
+    if (stock) this.applyStock(stock);
     events.push(structuredClone(row));
     records.set(row.id, events);
     this.recoveryEvents.set(row.schoolId, records);
@@ -352,6 +384,7 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
     expectedVersion: number;
     audit: AuditRecord;
     datesToRelease?: readonly string[];
+    stock?: StockMovement;
   }): Promise<void> {
     const existing = this.campaignsById.get(params.campaign.campaignId);
     if (!existing) {
@@ -368,6 +401,7 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
       );
     }
 
+    if (params.stock) this.applyStock(params.stock);
     if (params.datesToRelease) {
       for (const date of params.datesToRelease) {
         const key = `${params.campaign.schoolId}#${date}`;
@@ -391,6 +425,7 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
     campaign: Campaign;
     expectedVersion: number;
     passes: readonly PassRecord[];
+    stock?: StockMovement;
     audit: AuditRecord;
   }): Promise<{ campaign: Campaign; idempotentReplay: boolean }> {
     const existing = this.campaignsById.get(params.campaign.campaignId);
@@ -420,6 +455,7 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
       passMap.set(pass.codeDigest, pass);
     }
 
+    if (params.stock) this.applyStock(params.stock);
     // Commit passes, campaign, and audit together
     this.passesByCampaign.set(params.campaign.campaignId, passMap);
     this.campaignsById.set(params.campaign.campaignId, {
@@ -467,6 +503,7 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
     receipt: PassReceipt;
     audit: AuditRecord;
     nowUtc: string;
+    stock?: StockMovement;
   }): Promise<RedeemPassResult> {
     const fingerprint = `${params.operatorSub}|${params.codeDigest}`;
     const reqKey = `${params.campaignId}#${params.idempotencyKey}`;
@@ -513,6 +550,7 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
       collectedGrainGrams: storedCampaign.campaign.collectedGrainGrams + pass.grainGrams,
     };
 
+    if (params.stock) this.applyStock(params.stock);
     passMap!.set(params.codeDigest, updatedPass);
     this.campaignsById.set(params.campaignId, {
       ...storedCampaign,

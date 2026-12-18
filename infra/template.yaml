@@ -5,6 +5,10 @@ Description: >
   Deploy separate stacks for dev and demo in ap-south-1.
 
 Parameters:
+  EnableReminderSchedule:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
   ReminderSchools:
     Type: CommaDelimitedList
     Default: school-demo-01
@@ -46,6 +50,9 @@ Parameters:
       - Kajal
       - Aditi
     Description: Fallback Polly voice if Kajal Neural smoke test fails in ap-south-1
+
+Conditions:
+  RunReminderSchedule: !Equals [!Ref EnableReminderSchedule, 'true']
 
 Globals:
   Function:
@@ -465,6 +472,7 @@ Resources:
           Type: ScheduleV2
           Properties:
             Name: !Sub 'poshanpass-${EnvironmentName}-daily-reminders'
+            State: !If [RunReminderSchedule, ENABLED, DISABLED]
             ScheduleExpression: 'cron(0 8 * * ? *)'
             ScheduleExpressionTimezone: Asia/Kolkata
             FlexibleTimeWindow:
@@ -526,6 +534,18 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /v1/schools/{id}/campaigns
             Method: GET
+        StockGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/stock
+            Method: GET
+        StockPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/stock
+            Method: POST
         Notifications:
           Type: HttpApi
           Properties:
@@ -824,6 +844,8 @@ Outputs:
   CloudFrontUrl:
     Description: Public HTTPS origin for the SPA
     Value: !Sub 'https://${WebDistribution.DomainName}'
+  DocumentsBucketName:
+    Value: !Ref DocumentsBucket
   WebBucketName:
     Description: Private S3 bucket for compiled SPA assets
     Value: !Ref WebBucket
