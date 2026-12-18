@@ -4,6 +4,7 @@ Prototype for Winter Hacks that turns an authorised winter food distribution (cl
 
 ## Design documents
 
+- [Architecture](arch.md)
 - [Product Requirements (PRD)](POSHANPASS-PRD.md)
 - [Build and Operations Guide](POSHANPASS-BUILD-GUIDE.md)
 - [Shared Changelog](CHANGELOG.md)
