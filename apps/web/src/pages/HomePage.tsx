@@ -55,9 +55,8 @@ export function HomePage() {
                 grainGrams={300}
                 code="0123 456 789"
                 place="विद्यालय का मुख्य हॉल"
-                instructions="काउंटर 1 पर यह कोड दिखाएं। कृपया थैला साथ लाएं।"
+                instructions="कृपया थैला साथ लाएं।"
                 hours="19 दिसंबर, सुबह 9 से दोपहर 1 बजे तक"
-                showWinterNote
               />
             </div>
           </div>

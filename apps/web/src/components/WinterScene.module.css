@@ -2,15 +2,15 @@
   position: absolute;
   inset: auto 0 -1px;
   width: 100%;
-  height: max(460px, 26vw);
+  height: max(21rem, 25vw);
   /* Fades into the dusk behind it, so text above stays on dark sky at any width. */
-  mask-image: linear-gradient(transparent, #000 45%);
+  mask-image: linear-gradient(transparent, #000 35%);
   pointer-events: none;
 }
 
 @media (max-width: 859px) {
   .scene {
-    height: 340px;
+    height: 20rem;
   }
 }
 

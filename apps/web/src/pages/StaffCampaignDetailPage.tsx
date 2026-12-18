@@ -246,7 +246,12 @@ export function StaffCampaignDetailPage() {
       <div>
         <Link to="/staff">All campaigns</Link>
         <div className={styles.pageHead}>
-          <h1 id="campaign-detail-heading">{campaignTitle(campaign)}</h1>
+          <h1 id="campaign-detail-heading">
+            {/* Keeps "21–23" on one line on a phone. */}
+            {campaignTitle(campaign)
+              .split(/(\d+–\d+)/)
+              .map((part, i) => (i % 2 ? <span key={i} className={styles.noWrap}>{part}</span> : part))}
+          </h1>
           <StatePill state={state} />
         </div>
       </div>
@@ -503,8 +508,10 @@ export function StaffCampaignDetailPage() {
               <ol className={styles.timeline}>
                 {historyRows(audit).map((entry) => (
                     <li key={entry.auditId}>
-                      <strong>{entry.label}</strong>
-                      {entry.reason && `: ${entry.reason}`}{' '}
+                      <span>
+                        <strong>{entry.label}</strong>
+                        {entry.reason && `: ${entry.reason}`}
+                      </span>
                       <span className={styles.hint}>{formatIst(entry.timestamp)}</span>
                     </li>
                   ))}

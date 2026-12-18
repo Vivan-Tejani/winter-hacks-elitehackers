@@ -1,3 +1,3 @@
-export function Logo({ size = 32 }: { size?: number }) {
-  return <img src="/favicon.svg" width={size} height={size} alt="" />;
+export function Logo() {
+  return <img src="/favicon.svg" style={{ width: '2rem', height: '2rem' }} alt="" />;
 }

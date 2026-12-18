@@ -4,6 +4,11 @@
   box-sizing: border-box;
 }
 
+/* Every size below is in rem, so text, spacing and columns grow together on large screens. */
+html {
+  font-size: clamp(100%, 0.5rem + 0.55vw, 137.5%);
+}
+
 html,
 body {
   margin: 0;
@@ -11,9 +16,12 @@ body {
   background-color: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-sans);
-  font-size: 1.0625rem;
   line-height: 1.5;
   overflow-x: hidden;
+}
+
+body {
+  font-size: 1.0625rem;
 }
 
 h1,
@@ -99,6 +107,10 @@ select {
 
   body:has(.print-slips) {
     background: #fff;
+  }
+
+  html {
+    font-size: 100%;
   }
 
   .print-slips {

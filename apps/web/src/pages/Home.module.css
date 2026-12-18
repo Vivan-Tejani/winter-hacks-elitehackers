@@ -10,10 +10,10 @@
 }
 
 .heroInner {
-  max-width: 1080px;
+  max-width: var(--page);
   margin: 0 auto;
   position: relative;
-  padding: var(--space-4) var(--space-4) 215px;
+  padding: var(--space-4) var(--space-4) 12rem;
 }
 
 .brand {
@@ -37,29 +37,45 @@
 }
 
 @media (min-width: 860px) {
+  /* The whole hero, scene included, fits one laptop screen. */
+  .heroInner {
+    display: flex;
+    flex-direction: column;
+    min-height: min(100svh, 52rem);
+    padding-bottom: 9rem;
+  }
+
   .heroGrid {
+    flex: 1;
+    margin-top: var(--space-4);
     grid-template-columns: 1.25fr 1fr;
     gap: var(--space-7);
   }
 }
 
 .hero h1 {
-  font-size: clamp(2.3rem, 6vw, 3.75rem);
+  font-size: clamp(2.2rem, 4.6vw, 3.4rem);
   line-height: 1.08;
 }
 
 .lead {
   margin: var(--space-4) 0 var(--space-5);
-  max-width: 34rem;
-  font-size: 1.2rem;
+  max-width: 32rem;
+  font-size: 1.175rem;
   color: #eef3f9;
 }
 
 .sample {
   width: 100%;
-  max-width: 350px;
+  max-width: 20rem;
   margin: 0 auto;
   color: var(--color-text);
+}
+
+@media (min-width: 860px) {
+  .sample {
+    margin-right: 0;
+  }
 }
 
 /* Lifts the ticket off the dusk sky */
@@ -75,7 +91,7 @@
 }
 
 .section {
-  max-width: 1080px;
+  max-width: var(--page);
   margin: 0 auto;
   padding: var(--space-7) var(--space-4) 0;
 }
@@ -85,7 +101,7 @@
 }
 
 .section h2 {
-  font-size: 1.9rem;
+  font-size: 1.75rem;
 }
 
 .why {
@@ -96,7 +112,7 @@
 .why > div {
   display: grid;
   gap: var(--space-4);
-  font-size: 1.15rem;
+  font-size: 1.1rem;
 }
 
 @media (min-width: 860px) {
@@ -112,12 +128,23 @@
   padding: 0;
   display: grid;
   gap: var(--space-5);
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+@media (min-width: 560px) {
+  .flow {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (min-width: 960px) {
+  .flow {
+    grid-template-columns: repeat(4, 1fr);
+  }
 }
 
 .flow li {
   counter-increment: flow;
-  border-top: 5px solid var(--color-marigold);
+  border-top: 0.25rem solid var(--color-marigold);
   padding-top: var(--space-3);
 }
 
@@ -129,12 +156,12 @@
   margin: var(--space-5) 0 0;
   display: grid;
   gap: 0 var(--space-6);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
 }
 
 .services div {
   display: grid;
-  grid-template-columns: 150px 1fr;
+  grid-template-columns: 9.5rem 1fr;
   gap: var(--space-3);
   padding: var(--space-3) 0;
   border-top: 1px solid var(--color-border);
