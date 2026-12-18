@@ -150,6 +150,10 @@
   padding: var(--space-6) var(--space-4) var(--space-7);
 }
 
+.backHome {
+  margin-block-end: var(--space-4);
+}
+
 .stack {
   display: flex;
   flex-direction: column;

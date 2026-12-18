@@ -130,6 +130,9 @@ export function StaffLayout() {
         </header>
         <main id="main" tabIndex={-1} className={styles.main}>
           {!session && <WinterScene />}
+          <Link to="/" className={`${styles.buttonSecondary} ${styles.backHome}`}>
+            <span aria-hidden="true">←&nbsp;</span>Back to home
+          </Link>
           {authError && (
             <div className={styles.errorBox} role="alert">
               {authError}
