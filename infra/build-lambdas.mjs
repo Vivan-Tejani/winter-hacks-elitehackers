@@ -7,6 +7,7 @@ import { build } from 'esbuild';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const lambdas = [
+  { name: 'receipt-sms', entry: 'services/api/src/handlers/sms.ts', handler: 'handler' },
   { name: 'reminders', entry: 'services/api/src/handlers/reminders.ts', handler: 'handler' },
   { name: 'staff-api', entry: 'services/api/src/handlers/staff.ts', handler: 'handler' },
   { name: 'family-api', entry: 'services/api/src/handlers/family.ts', handler: 'handler' },

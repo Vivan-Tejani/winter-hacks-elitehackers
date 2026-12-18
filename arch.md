@@ -205,7 +205,7 @@ Each important step is a single all-or-nothing write:
 
 **If the connection drops during a pickup,** the operator's retry carries the same key and gets the original receipt. A new attempt on a used code is refused with `ALREADY_COLLECTED`.
 
-**The app sends no messages itself.** The coordinator shares the link, for example through WhatsApp, so the system never needs a phone number.
+**Issuance and collection have separate communication paths.** Coordinators share pass links manually. An optional one-way SMS confirms an ordinary or recovery collection to an opted-in guardian. The same transaction that records the handover inserts a receipt job. A scheduled Lambda claims due jobs through GSI1 and sends through AWS End User Messaging SMS. A separate SNS topic carries delivery reports. See [setup and failure handling](README.md#sms-receipts).
 
 ### Verified stock and recovery
 
@@ -255,7 +255,7 @@ One table, `poshanpass-<env>`. Records that are read or written together sit clo
 | `family-api` | **Read only** | Audio bucket, Polly, signing key |
 | `ocr-results` | Read and write | Read Textract results |
 
-**Very little personal data exists.** There are no student names, phone numbers or guardian details. Documents and audio are encrypted, private and expire after 30 days. Preview and audio links last 5 minutes. Document text is not written to the logs.
+**Contact privacy.** The roster contains no student names or phone numbers. Optional guardian numbers are encrypted in separate SMS records using a dedicated secret. The coordinator sees a masked number. Neither the family pass nor pickup and campaign reports include a guardian number. Documents and audio are encrypted, private and expire after 30 days. Preview and audio links last 5 minutes. Document text is not written to the logs.
 
 ## 8. What happens when something fails
 

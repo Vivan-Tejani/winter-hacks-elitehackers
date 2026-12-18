@@ -27,6 +27,8 @@ import type {
   TextractStarterPort,
   TokenSecretPort,
 } from '../adapters/ports.js';
+import { ContactAction, receiptSms } from './sms.js';
+import { newJob, type SmsConfig } from '../sms/receipts.js';
 import { authenticateStaffRequest } from '../auth/jwt.js';
 import {
   derivePickupCode,
@@ -67,6 +69,7 @@ export function errorResponse(
 }
 
 export interface StaffHandlerDeps {
+  sms?: SmsConfig;
   repo: PoshanPassRepository;
   storage?: DocumentStoragePort;
   textractStarter?: TextractStarterPort;
@@ -203,7 +206,7 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
     const authOpts = deps.localAuthMode !== undefined ? { localAuthMode: deps.localAuthMode } : {};
     const followUps = /^\/v1\/schools\/([^/]*)\/follow-ups(?:\/([^/]*))?$/.exec(path);
     const actionPath = /^\/v1\/schools\/([^/]+)\/follow-ups\/([^/]+)\/actions$/.exec(path);
-    const followUpHeaders = followUps || actionPath || path === '/v1/notifications' || path === '/v1/recoveries' || path === '/v1/stock' ? { 'cache-control': 'no-store' } : undefined;
+    const followUpHeaders = followUps || actionPath || path === '/v1/receipt-sms' || path === '/v1/notifications' || path === '/v1/recoveries' || path === '/v1/stock' ? { 'cache-control': 'no-store' } : undefined;
 
     try {
       if (method === 'GET' && path === '/v1/health') {
@@ -249,6 +252,12 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
         return jsonResponse(200, { staff: auth.staff, school });
       }
 
+      if (path === '/v1/receipt-sms' && (method === 'GET' || method === 'POST')) {
+        const { staff } = await authenticateStaffRequest(event, deps.repo, authOpts);
+        const input = method === 'POST' ? parseJsonBody(event, ContactAction) : undefined;
+        return jsonResponse(200, await receiptSms(deps.repo, staff, deps.sms, nowIso(), input), followUpHeaders);
+      }
+
       if (method === 'GET' && path === '/v1/notifications') {
         const { staff } = await authenticateStaffRequest(event, deps.repo, authOpts);
         return jsonResponse(200, await getInbox(deps.repo, staff, Date.parse(nowIso())), followUpHeaders);
@@ -258,7 +267,7 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
         const { staff } = await authenticateStaffRequest(event, deps.repo, authOpts);
         const input = method === 'POST' ? parseJsonBody(event, RecoveryActionSchema) : undefined;
         const result = await recoveries(deps.repo, staff, Date.parse(nowIso()), deps.tokenSecret, input,
-          event.headers['idempotency-key'] ?? event.headers['Idempotency-Key']);
+          event.headers['idempotency-key'] ?? event.headers['Idempotency-Key'], deps.sms);
         return jsonResponse(200, result, followUpHeaders);
       }
 
@@ -1091,6 +1100,7 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
         };
 
         const result = await deps.repo.redeemPassTransaction({
+          ...(deps.sms ? { sms: newJob(deps.sms.mode, 'campaign', campaign.schoolId, pass, campaign.pickupSite, receipt) } : {}),
           campaignId: campaign.campaignId,
           codeDigest,
           operatorSub: auth.cognitoSub,

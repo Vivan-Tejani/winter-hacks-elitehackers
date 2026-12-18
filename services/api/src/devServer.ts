@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { runSms, sealContact, type SmsConfig } from './sms/receipts.js';
 import { randomUUID } from 'node:crypto';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import {
@@ -86,7 +87,16 @@ export async function createLocalDevServer() {
     staffSubs: SAMPLE_HISTORY_STAFF,
   });
 
+  // Seed contacts only after historical redemptions. No AWS sender is loaded locally.
+  const key = randomUUID();
+  const sms: SmsConfig = { mode: 'simulate', key: { async getSigningSecret() { return key; } } };
+  for (const student of await repo.listRoster(SAMPLE_HISTORY_SCHOOL)) {
+    await repo.sms.setContact(SAMPLE_HISTORY_SCHOOL, student.studentId, await sealContact(
+      sms, SAMPLE_HISTORY_SCHOOL, student.studentId, 'hi', 'demo', new Date(0).toISOString(), 'fixture',
+    ));
+  }
   const staffHandler = createStaffHttpHandler({
+    sms,
     repo,
     storage,
     textractStarter,
@@ -178,7 +188,14 @@ export async function createLocalDevServer() {
     void runReminders(repo, ['school-demo-01'], Date.now()).catch(() =>
       console.warn('Local reminder run failed.'));
   };
-  server.once('listening', tick);
+  server.once('listening', () => {
+    tick();
+    const dispatch = setInterval(() => {
+      void runSms(repo.sms, sms, Date.now()).catch(() => console.warn('Local SMS simulation failed.'));
+    }, 500);
+    dispatch.unref();
+    server.once('close', () => clearInterval(dispatch));
+  });
   server.once('close', () => clearTimeout(timer));
   return { server, repo, storage };
 }

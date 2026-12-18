@@ -139,4 +139,13 @@ test('notice to pickup, using only the sample documents', async ({ page }) => {
   expect(csv).toContain('"VI-03"');
   expect(csv).toContain('"COLLECTED"');
   expect(csv).not.toContain(code.replace(/\s+/g, ''));
+
+  await page.goto('/staff/notifications');
+  await page.getByRole('button', { name: 'SMS receipts' }).click();
+  const sms = page.getByRole('region', { name: 'SMS receipts' });
+  await expect(sms.getByRole('heading', { name: 'VI-03 · Pickup' })).toHaveCount(1);
+  await sms.locator('details').filter({ hasText: '450 ग्राम' }).locator('summary').click();
+  await expect(sms.getByText(/450 ग्राम अनाज का वितरण/)).toBeVisible();
+  await expect(sms).not.toContainText(code);
+  await expectAccessible(page, 'pickup SMS receipts');
 });

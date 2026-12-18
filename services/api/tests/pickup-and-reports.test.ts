@@ -107,6 +107,7 @@ async function setupPublishedCampaign(nowIsoRef: { value: string }) {
   const staffHandler = createStaffHttpHandler({
     repo,
     tokenSecret,
+    sms: { mode: 'simulate', key: tokenSecret },
     now: () => nowIsoRef.value,
   });
 
@@ -187,6 +188,8 @@ describe('Phase 6 pickup redemption, idempotency, rate limits, and reconciliatio
     );
     expect(wrongSite.statusCode).toBe(403);
 
+    const schoolId = (await repo.getCampaign('camp-p6-1'))!.schoolId;
+    expect(await repo.sms.recent(schoolId)).toEqual([]);
     // Race two simultaneous redemptions with distinct keys on pass0 -> exactly 1 wins
     const [r1, r2] = await Promise.all([
       staffHandler(
@@ -219,6 +222,9 @@ describe('Phase 6 pickup redemption, idempotency, rate limits, and reconciliatio
     expect(replay.statusCode).toBe(200);
     expect(JSON.parse(replay.body!).idempotentReplay).toBe(true);
     expect(JSON.parse(replay.body!).receipt.receiptId).toBe(winnerReceiptId);
+    expect(await repo.sms.recent(schoolId)).toEqual([
+      expect.objectContaining({ source: 'campaign', receiptId: winnerReceiptId }),
+    ]);
 
     // Tampering: reusing winnerKey with pass1's code fails with 409
     const tampered = await staffHandler(

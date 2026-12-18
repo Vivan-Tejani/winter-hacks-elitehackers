@@ -17,6 +17,7 @@ import {
   signFamilyToken,
   type FamilyTokenClaims,
 } from '../crypto/tokens.js';
+import { newJob, type SmsConfig } from '../sms/receipts.js';
 import type { StockMovement } from '../repos/stock.js';
 import type { TokenSecretPort } from '../adapters/ports.js';
 
@@ -98,6 +99,7 @@ export async function recoveries(
   secretPort?: TokenSecretPort,
   input?: RecoveryAction,
   key?: string,
+  sms?: SmsConfig,
 ) {
   const school = await repo.getSchool(staff.schoolId);
   if (
@@ -234,7 +236,10 @@ export async function recoveries(
     const stock = row.stockReserved
       ? { schoolId, siteId: row.pickupSite.siteId, kind: 'collect' as const, grams: row.grainGrams }
       : undefined;
-    if (await repo.saveRecovery(saved, stock)) return { item: project(saved, staff, now), idempotentReplay: false };
+    const notification = sms && saved.receipt
+      ? newJob(sms.mode, 'recovery', schoolId, saved, saved.pickupSite, saved.receipt)
+      : undefined;
+    if (await repo.saveRecovery(saved, stock, notification)) return { item: project(saved, staff, now), idempotentReplay: false };
     const current = await repo.getRecovery(schoolId, row.id);
     if (current && replay(current)) return { item: project(current, staff, now), idempotentReplay: true };
     return stale();

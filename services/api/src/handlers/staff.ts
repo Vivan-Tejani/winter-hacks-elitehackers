@@ -23,7 +23,10 @@ const storage = new S3DocumentStorage(documentsBucket);
 const textractStarter = new AwsTextractStarter(documentsBucket, topicArn, roleArn);
 const tokenSecret = new SecretsManagerTokenSecret(tokenSecretArn);
 
+const smsKey = process.env['SMS_KEY_ARN'];
+
 export const handler = createStaffHttpHandler({
+  ...(smsKey ? { sms: { mode: 'live', key: new SecretsManagerTokenSecret(smsKey) } } : {}),
   repo,
   storage,
   textractStarter,
