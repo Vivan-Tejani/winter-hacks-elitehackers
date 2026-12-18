@@ -1,6 +1,7 @@
 import { apiFetch, getApiOrigin } from '../api/client.js';
 
 const SAMPLES = {
+  RECOVERY_ORDER: 'sample-recovery-order.pdf',
   CLOSURE_NOTICE: 'sample-closure-notice.pdf',
   APPROVAL_ORDER: 'sample-approval-order.pdf',
 } as const;

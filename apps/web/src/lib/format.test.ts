@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDateSpan, formatGrams } from './format.js';
+import { formatDateSpan, formatGrams, formatSchoolDates } from './format.js';
 
 describe('display formatting', () => {
   it('shows kilograms only from 1000 g', () => {
@@ -13,5 +13,12 @@ describe('display formatting', () => {
     expect(formatDateSpan(['2026-01-21', '2026-01-19'])).toBe('19–21 January 2026');
     expect(formatDateSpan(['2026-01-19'])).toBe('19 January 2026');
     expect(formatDateSpan(['2026-01-30', '2026-02-02'])).toBe('30 January 2026 – 2 February 2026');
+  });
+
+  it('lists only approved days across gaps and year boundaries', () => {
+    expect(formatSchoolDates(['2027-01-04', '2026-12-31', '2026-12-28'])).toBe(
+      '28, 31 December 2026 · 4 January 2027',
+    );
+    expect(formatSchoolDates(['2026-01-05'])).toBe('5 January 2026');
   });
 });

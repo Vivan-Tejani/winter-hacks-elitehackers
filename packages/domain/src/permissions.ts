@@ -12,8 +12,13 @@ export type StaffAction =
   | 'campaign:cancel'
   | 'campaign:close'
   | 'campaign:passes:list'
+  | 'follow-ups:summary'
+  | 'follow-ups:list'
+  | 'follow-ups:write'
   | 'pickup:lookup'
   | 'pickup:redeem'
+  | 'recovery:request'
+  | 'recovery:decide'
   | 'report:view';
 
 const ROLE_ACTIONS: Record<StaffRole, ReadonlySet<StaffAction>> = {
@@ -24,6 +29,10 @@ const ROLE_ACTIONS: Record<StaffRole, ReadonlySet<StaffAction>> = {
     'campaign:submit',
     'campaign:publish',
     'campaign:passes:list',
+    'follow-ups:summary',
+    'follow-ups:list',
+    'follow-ups:write',
+    'recovery:request',
     'report:view',
   ]),
   APPROVER: new Set<StaffAction>([
@@ -31,6 +40,8 @@ const ROLE_ACTIONS: Record<StaffRole, ReadonlySet<StaffAction>> = {
     'campaign:approve',
     'campaign:cancel',
     'campaign:close',
+    'recovery:decide',
+    'follow-ups:summary',
     'report:view',
   ]),
   OPERATOR: new Set<StaffAction>(['pickup:lookup', 'pickup:redeem']),

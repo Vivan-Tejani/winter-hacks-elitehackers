@@ -1,4 +1,7 @@
 import type {
+  Alert, Recovery,
+  ReviewEvent,
+  ReviewRecord,
   ApprovalOrder,
   Campaign,
   NoticeRecord,
@@ -12,7 +15,7 @@ import type {
 import type { NoticeOcrSuggestions, OcrAttemptRecord } from '@poshanpass/ocr';
 import type { AllowedContentType } from '../files/validator.js';
 
-export type FilePurpose = 'CLOSURE_NOTICE' | 'APPROVAL_ORDER';
+export type FilePurpose = 'CLOSURE_NOTICE' | 'APPROVAL_ORDER' | 'RECOVERY_ORDER';
 
 export interface StoredFileRecord {
   fileId: string;
@@ -62,6 +65,17 @@ export interface CampaignPage {
 }
 
 export interface PoshanPassRepository {
+  recordAlert(schoolId: string, alert: Alert): Promise<boolean>;
+  listAlerts(schoolId: string): Promise<Alert[]>;
+  listRecoveries(schoolId: string): Promise<Recovery[]>;
+  getRecovery(schoolId: string, id: string): Promise<Recovery | undefined>;
+  saveRecovery(row: Recovery): Promise<boolean>;
+  listReviews(schoolId: string): Promise<ReviewRecord[]>;
+  getReview(schoolId: string, studentId: string): Promise<ReviewRecord | undefined>;
+  listReviewEvents(schoolId: string, studentId: string): Promise<ReviewEvent[]>;
+  getReviewEvent(schoolId: string, studentId: string, version: number): Promise<ReviewEvent | undefined>;
+  saveReview(schoolId: string, record: ReviewRecord, event: ReviewEvent): Promise<boolean>;
+
   getStaffAssignment(cognitoSub: string): Promise<StaffAssignment | null>;
   upsertStaffAssignment(staff: StaffAssignment): Promise<void>;
   getSchool(schoolId: string): Promise<School | null>;

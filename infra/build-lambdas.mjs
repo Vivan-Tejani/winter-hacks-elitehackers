@@ -7,6 +7,7 @@ import { build } from 'esbuild';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const lambdas = [
+  { name: 'reminders', entry: 'services/api/src/handlers/reminders.ts', handler: 'handler' },
   { name: 'staff-api', entry: 'services/api/src/handlers/staff.ts', handler: 'handler' },
   { name: 'family-api', entry: 'services/api/src/handlers/family.ts', handler: 'handler' },
   { name: 'ocr-results', entry: 'services/ocr/src/index.ts', handler: 'ocrResultsHandler' },

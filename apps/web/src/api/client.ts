@@ -27,6 +27,7 @@ export async function apiFetch<T>(
     token?: string;
     body?: unknown;
     headers?: Record<string, string>;
+    signal?: AbortSignal;
   } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {
@@ -47,6 +48,7 @@ export async function apiFetch<T>(
   try {
     res = await fetch(`${getApiOrigin()}${path}`, {
       method: options.method ?? 'GET',
+      signal: options.signal ?? null,
       headers,
       ...(bodyString !== undefined ? { body: bodyString } : {}),
     });

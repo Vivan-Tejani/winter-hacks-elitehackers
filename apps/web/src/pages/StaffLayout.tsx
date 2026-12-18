@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { StaffRole } from '@poshanpass/domain';
 import { Link, Outlet } from 'react-router-dom';
 import {
@@ -24,6 +24,7 @@ interface StaffAuthContextValue {
   session: StaffSession | null;
   signInDemo: (account: DemoAccountOption) => void;
   signOut: () => void;
+  reviewTarget: { current: string | null };
 }
 
 const StaffAuthContext = createContext<StaffAuthContextValue | null>(null);
@@ -46,6 +47,7 @@ const ROLE_TASKS: Record<StaffRole, string> = {
 export function StaffLayout() {
   const [session, setSession] = useState<StaffSession | null>(() => loadStaffSession());
   const [authError, setAuthError] = useState<string | null>(null);
+  const reviewTarget = useRef<string | null>(null);
   const authMode = getAuthMode();
 
   useEffect(() => {
@@ -73,6 +75,7 @@ export function StaffLayout() {
   };
 
   const handleSignOut = () => {
+    reviewTarget.current = null;
     signOutStaff();
     setSession(null);
     if (authMode === 'cognito') {
@@ -82,7 +85,7 @@ export function StaffLayout() {
 
   return (
     <StaffAuthContext.Provider
-      value={{ session, signInDemo: handleSignInDemo, signOut: handleSignOut }}
+      value={{ session, reviewTarget, signInDemo: handleSignInDemo, signOut: handleSignOut }}
     >
       <div className={`${styles.shell} ${session ? '' : styles.dusk}`}>
         <a href="#main" className={styles.skipLink}>
@@ -101,14 +104,22 @@ export function StaffLayout() {
               </span>
             )}
             {session && (
-              <nav className={styles.nav} aria-label="Staff navigation">
+              <nav
+                className={session.role === 'COORDINATOR' ? styles.coordinatorNav : styles.nav}
+                aria-label="Staff navigation"
+              >
                 <Link to="/staff" className={styles.navLink}>
                   Campaigns
                 </Link>
                 {session.role === 'COORDINATOR' && (
-                  <Link to="/staff/notices/new" className={styles.navLink}>
-                    New notice
-                  </Link>
+                  <>
+                    <Link to="/staff/follow-ups" className={styles.navLink}>
+                      Missed pickups
+                    </Link>
+                    <Link to="/staff/notices/new" className={styles.navLink}>
+                      New notice
+                    </Link>
+                  </>
                 )}
                 <button type="button" onClick={handleSignOut} className={styles.navLink}>
                   Sign out
@@ -125,7 +136,7 @@ export function StaffLayout() {
             </div>
           )}
           {session ? (
-            <Outlet />
+            <Outlet key={session.cognitoSub + ':' + session.role} />
           ) : authMode === 'local-demo' ? (
             <section className={styles.stack} aria-labelledby="staff-signin-heading">
               <div>

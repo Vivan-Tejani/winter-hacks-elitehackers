@@ -1,5 +1,8 @@
 import {
   DomainError,
+  type Alert, type Recovery,
+  type ReviewEvent,
+  type ReviewRecord,
   type ApprovalOrder,
   type Campaign,
   type PassReceipt,
@@ -52,6 +55,74 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
     this.staffBySub.set(staff.cognitoSub, staff);
   }
 
+  private readonly alerts = new Map<string, Map<string, Alert>>();
+  private readonly recoveryEvents = new Map<string, Map<string, Recovery[]>>();
+
+  async recordAlert(schoolId: string, alert: Alert) {
+    const alerts = this.alerts.get(schoolId) ?? new Map<string, Alert>();
+    if (alerts.has(alert.id)) return false;
+    const current = this.reviews.get(schoolId)?.get(alert.studentId);
+    if ((current?.version ?? 0) !== alert.reviewVersion) return false;
+    alerts.set(alert.id, structuredClone(alert));
+    this.alerts.set(schoolId, alerts);
+    return true;
+  }
+
+  async listAlerts(schoolId: string) {
+    return structuredClone(Array.from(this.alerts.get(schoolId)?.values() ?? []));
+  }
+
+  async listRecoveries(schoolId: string) {
+    return structuredClone(Array.from(this.recoveryEvents.get(schoolId)?.values() ?? [], events => events.at(-1)!));
+  }
+
+  async getRecovery(schoolId: string, id: string) {
+    return structuredClone(this.recoveryEvents.get(schoolId)?.get(id)?.at(-1));
+  }
+
+  async saveRecovery(row: Recovery) {
+    const records = this.recoveryEvents.get(row.schoolId) ?? new Map<string, Recovery[]>();
+    const events = records.get(row.id) ?? [];
+    if (events.length !== row.version - 1 || events.at(-1)?.status === 'COLLECTED') return false;
+    events.push(structuredClone(row));
+    records.set(row.id, events);
+    this.recoveryEvents.set(row.schoolId, records);
+    return true;
+  }
+
+  private readonly reviews = new Map<string, Map<string, ReviewRecord>>();
+  private readonly reviewLog = new Map<string, ReviewEvent[]>();
+
+  async listReviews(schoolId: string) {
+    return structuredClone(Array.from(this.reviews.get(schoolId)?.values() ?? []));
+  }
+
+  async getReview(schoolId: string, studentId: string) {
+    return structuredClone(this.reviews.get(schoolId)?.get(studentId));
+  }
+
+  async listReviewEvents(schoolId: string, studentId: string) {
+    return structuredClone(this.reviewLog.get(JSON.stringify([schoolId, studentId])) ?? []);
+  }
+
+  async getReviewEvent(schoolId: string, studentId: string, version: number) {
+    return structuredClone(this.reviewLog.get(JSON.stringify([schoolId, studentId]))?.[version - 1]);
+  }
+
+  async saveReview(schoolId: string, record: ReviewRecord, event: ReviewEvent) {
+    // No await between checking the version and committing both entries.
+    const records = this.reviews.get(schoolId) ?? new Map<string, ReviewRecord>();
+    const key = JSON.stringify([schoolId, record.studentId]);
+    const events = this.reviewLog.get(key) ?? [];
+    if ((records.get(record.studentId)?.version ?? 0) !== record.version - 1 ||
+        events.length !== record.version - 1) return false;
+    records.set(record.studentId, structuredClone(record));
+    events.push(structuredClone(event));
+    this.reviews.set(schoolId, records);
+    this.reviewLog.set(key, events);
+    return true;
+  }
+
   async getSchool(schoolId: string): Promise<School | null> {
     return this.schoolsById.get(schoolId) ?? null;
   }
@@ -94,6 +165,8 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
   }
 
   async completeFile(file: StoredFileRecord): Promise<void> {
+    if (file.purpose === 'RECOVERY_ORDER' &&
+        this.files.get(`${file.schoolId}#${file.fileId}`)?.status !== 'UPLOADING') return;
     this.files.set(`${file.schoolId}#${file.fileId}`, file);
   }
 

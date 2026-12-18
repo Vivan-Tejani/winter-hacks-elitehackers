@@ -12,6 +12,7 @@ import { usePageTitle } from '../lib/usePageTitle.js';
 import styles from './FamilyPass.module.css';
 
 interface FamilyPassResponse {
+  recoveryRef?: string;
   status: FamilyPassStatus;
   grainGrams: number;
   materialCostPaise: number | null;
@@ -209,6 +210,11 @@ export function FamilyPassPage() {
           </section>
         ) : (
           <>
+            {passData.recoveryRef && (
+              <strong lang={lang}>
+                {lang === 'hi' ? 'छूटा हुआ राशन · विशेष वितरण' : 'Recovery pickup'} · {passData.recoveryRef}
+              </strong>
+            )}
             <PassTicket
               copy={copy}
               lang={lang}
