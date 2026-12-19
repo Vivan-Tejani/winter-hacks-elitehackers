@@ -10,16 +10,16 @@ PoshanPass turns an approved winter food distribution into a pickup pass that ev
 
 ## The problem
 
-Every winter, cold waves and dense fog close schools across North India. When a school closes, the midday meal stops too. In January 2026, the Times of India [reported on children in Ludhiana](https://timesofindia.indiatimes.com/city/ludhiana/winter-school-holiday-extension-leaves-neediest-students-hungry/articleshow/126458017.cms) who lost their school meals when the winter holidays were extended.
+India's free school meal reaches [about 11.8 crore children](https://static.pib.gov.in/WriteReadData/specificdocs/documents/2025/sep/doc2025918640501.pdf). Every winter, cold waves and dense fog close schools across North India, and the meal stops with them. On 19 December 2026, during this hackathon, Lakhimpur Kheri in Uttar Pradesh [closed Classes 1 to 8](https://sundayguardianlive.com/trending/school-holiday-today-december-19-2026-are-schools-closed-in-delhi-up-bihar-and-other-states-check-state-wise-updates-338093/) because of severe cold and dense fog. In January 2026, the Times of India [reported on children in Ludhiana](https://timesofindia.indiatimes.com/city/ludhiana/winter-school-holiday-extension-leaves-neediest-students-hungry/articleshow/126458017.cms) who lost their school meals when the winter holidays were extended.
 
-Even when officials approve dry grain instead, the school still has to work out who gets how much, tell each family, and show where the grain went.
+The [Mid-Day Meal Rules, 2015](https://wbxpress.com/mid-day-meal-rules-2015/) say that when a meal is missed on a school day, each child is owed the grain and the cooking money instead. They do not mention weather closures, so an official has to order the grain. Then the school has to work out who gets how much, tell each family, and show where the grain went. PoshanPass does that part.
 
 ## How it works
 
-1. **Upload.** The school uploads its closure notice. Amazon Textract suggests the dates and classes, and a person checks them. If the notice cannot be read, staff type the details in.
+1. **Upload.** The school uploads its closure notice. Amazon Textract suggests the dates and classes, and a person checks them. If Textract is unavailable, the app reads the text inside a digital PDF. Staff can always type the details in.
 2. **Approve.** A district officer checks a separate approval order and signs off the plan.
-3. **Share.** Each family gets a pass with the amount, place, time and a code. Amazon Polly reads it aloud in Hindi. Families without a phone get a printed slip.
-4. **Collect.** The counter confirms each code once. The school downloads a report of what was collected.
+3. **Share.** Passes go out only when the school has enough grain recorded. Each family gets a pass with the amount, place, time and a code. Amazon Polly reads it aloud in Hindi. Families without a phone get a printed slip.
+4. **Collect.** The counter confirms each code once. The school downloads a report of what was collected, and can follow up with families who missed the pickup.
 
 | What a family sees | What the pickup counter sees |
 |---|---|
@@ -44,7 +44,7 @@ flowchart LR
 
 It runs serverless in Mumbai (`ap-south-1`) from one [AWS SAM template](infra/template.yaml). Every push to `main` is tested and deployed by [GitHub Actions](.github/workflows/deploy.yml). The [architecture page](arch.md) explains each choice.
 
-**Status, 18 December 2026.** The app is live on AWS. Staff sign-in, approval, publishing, Hindi audio, one-time pickup and the report have been checked there. Automatic notice reading is built, but the AWS account is still waiting for Textract access, so staff type the details in on the live site for now.
+**Status, 18 December 2026.** The app is live on AWS. Staff sign-in, approval, publishing, Hindi audio, one-time pickup and the report have been checked there. Textract is built in, but the AWS account is still waiting for access to it. Until then, the live site reads digital PDFs from their own text, and staff type in the details of scans.
 
 The school, students, orders and policy figures are made up. No real family data is used.
 

@@ -36,6 +36,7 @@ import {
   verifyFamilyToken,
 } from '../crypto/tokens.js';
 import { composeFamilyMessages, formatGroupedCode, TEMPLATE_VERSION } from '../family/templates.js';
+import { suggestFromPdfText } from '../files/pdfText.js';
 import { MAX_UPLOAD_BYTES, validateUploadedDocument } from '../files/validator.js';
 import { buildConsistentCampaignReport, formatReportCsv } from '../reports/reconcile.js';
 import type { PoshanPassRepository, StoredFileRecord, StoredNoticeRecord } from '../repos/types.js';
@@ -469,12 +470,22 @@ export function createStaffHttpHandler(deps: StaffHandlerDeps) {
               attempt: ref,
             }));
           } catch (err) {
-            // Reading is only a convenience: the coordinator can still type the details in.
+            // Reading is only a convenience: a digital PDF still has its own text, and the
+            // coordinator can always type the details in.
             const errorName = logUnexpectedError('Textract did not start', requestId, err);
+            const pinned =
+              file.contentType === 'application/pdf' && deps.storage
+                ? await deps.storage.inspectAndPinObject({ key: file.s3Key }).catch(() => null)
+                : null;
+            const suggestions =
+              pinned && pinned.s3VersionId === file.s3VersionId
+                ? await suggestFromPdfText(pinned.bytes)
+                : null;
             await deps.repo.applyOcrResult({
               ...ref,
-              jobId: 'not-started',
-              status: 'FAILED',
+              jobId: suggestions ? 'pdf-text' : 'not-started',
+              status: suggestions ? 'SUCCEEDED' : 'FAILED',
+              ...(suggestions ? { suggestions } : {}),
               errorCode: `TEXTRACT_NOT_STARTED:${errorName}`,
               nowUtc: nowIso(),
             });

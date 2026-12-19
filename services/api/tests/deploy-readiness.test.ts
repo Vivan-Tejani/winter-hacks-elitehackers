@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import type { TextractClient } from '@aws-sdk/client-textract';
 import type { Campaign } from '@poshanpass/domain';
@@ -5,6 +6,7 @@ import { DynamoNoticeOcrStore } from '@poshanpass/ocr';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { describe, expect, it, vi } from 'vitest';
 import { AwsTextractStarter } from '../src/adapters/awsAdapters.js';
+import { MemoryDocumentStorage } from '../src/adapters/memoryAdapters.js';
 import { DynamoPoshanPassRepository } from '../src/repos/dynamoRepo.js';
 import { MemoryPoshanPassRepository } from '../src/repos/memoryRepo.js';
 import type { StoredFileRecord } from '../src/repos/types.js';
@@ -142,22 +144,25 @@ describe('starting a live Textract job', () => {
 });
 
 describe('when Textract refuses to start', () => {
-  it('logs the reason and lets the coordinator type the details', async () => {
+  const startNotice = async (bytes: Uint8Array) => {
     const repo = new MemoryPoshanPassRepository();
     await seedFixturesIntoRepository(repo);
+    const storage = new MemoryDocumentStorage();
+    const s3VersionId = storage.putObject('k', bytes);
     await repo.createFile({
       fileId: 'file-1',
       schoolId: 'school-demo-01',
       purpose: 'CLOSURE_NOTICE',
       contentType: 'application/pdf',
       s3Key: 'k',
-      s3VersionId: 'v',
+      s3VersionId,
       status: 'READY',
       createdAt: '2026-12-18T00:00:00Z',
     } as StoredFileRecord);
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     const handler = createStaffHttpHandler({
       repo,
+      storage,
       localAuthMode: true,
       textractStarter: {
         async startTextDetection() {
@@ -177,16 +182,43 @@ describe('when Textract refuses to start', () => {
       isBase64Encoded: false,
     } as unknown as APIGatewayProxyEventV2);
 
+    const reasons = logged.mock.calls;
+    logged.mockRestore();
+    return { res, reasons };
+  };
+
+  it('logs the reason and lets the coordinator type the details of a scan', async () => {
+    const { res, reasons } = await startNotice(new TextEncoder().encode('%PDF-1.4 no text here'));
     expect(res.statusCode).toBe(202);
     expect(JSON.parse(res.body!)).toMatchObject({
       notice: { status: 'OCR_FAILED' },
       attempt: { status: 'FAILED', errorCode: 'TEXTRACT_NOT_STARTED:SubscriptionRequiredException' },
     });
-    expect(logged).toHaveBeenCalledWith(
+    expect(reasons).toContainEqual([
       'Textract did not start',
       expect.objectContaining({ requestId: 'req-1', message: 'Not subscribed' }),
+    ]);
+  });
+
+  it('reads a digital PDF from its own text instead', async () => {
+    const { res } = await startNotice(
+      readFileSync(
+        new URL('../../../apps/web/public/samples/sample-closure-notice.pdf', import.meta.url),
+      ),
     );
-    logged.mockRestore();
+    expect(res.statusCode).toBe(202);
+    expect(JSON.parse(res.body!)).toMatchObject({
+      notice: {
+        status: 'OCR_READY',
+        suggestions: {
+          orderReference: { value: 'CHD/EDU/2026-27/418', verified: false },
+          closureCause: 'COLD_WAVE',
+          suggestedDates: ['2026-12-21', '2026-12-22', '2026-12-23'],
+          coveredBands: { value: ['BAL_VATIKA', 'PRIMARY', 'UPPER_PRIMARY'] },
+        },
+      },
+      attempt: { status: 'SUCCEEDED', jobId: 'pdf-text' },
+    });
   });
 });
 
