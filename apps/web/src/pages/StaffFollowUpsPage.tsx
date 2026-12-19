@@ -74,7 +74,7 @@ function StudentList({ session }: { session: StaffSession }) {
           Loading students…
         </p>
       ) : (
-        <div className={styles.card + ' ' + ui.list}>
+        <div className={ui.list}>
           <div className={ui.listHead}>
             <div className={ui.metrics}>
               <h2>

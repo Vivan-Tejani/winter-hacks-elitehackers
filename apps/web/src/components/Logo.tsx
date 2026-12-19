@@ -1,3 +1,3 @@
 export function Logo() {
-  return <img src="/poshanpass.svg" style={{ width: '2rem', height: '2rem' }} alt="" />;
+  return <img src="/poshanpass.svg" width="44" height="44" alt="" />;
 }

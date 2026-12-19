@@ -1,7 +1,14 @@
 import type { FamilyPassStatus } from '@poshanpass/domain';
 import type { FamilyPassCopy, SupportedLanguage } from '../i18n/copy.js';
 import { formatGrams } from '../lib/format.js';
+import { Icon } from './Icon.js';
+import harvest from '../assets/harvest.svg';
 import styles from '../pages/FamilyPass.module.css';
+
+function formatCode(code: string): string {
+  if (code.length !== 10) return '---- ---- --';
+  return `${code.slice(0, 4)} ${code.slice(4, 7)} ${code.slice(7, 10)}`;
+}
 
 const TONES: Record<FamilyPassStatus, string | undefined> = {
   OPEN: styles.open,
@@ -24,6 +31,7 @@ export function PassTicket({
   hours,
   receiptId,
   showWinterNote = false,
+  compact = false,
 }: {
   copy: FamilyPassCopy;
   lang: SupportedLanguage;
@@ -35,21 +43,31 @@ export function PassTicket({
   hours: string;
   receiptId?: string | undefined;
   showWinterNote?: boolean;
+  compact?: boolean;
 }) {
+  const [amount, unit] = formatGrams(grainGrams, lang).split(' ');
   return (
-    <section className={styles.ticket} lang={lang} aria-label={copy.statusHeading}>
+    <section
+      className={compact ? styles.compact : styles.ticket}
+      lang={lang}
+      aria-label={copy.statusHeading}
+    >
       <div className={styles.ticketTop}>
         <span className={`${styles.statusPill} ${TONES[status]}`} role="status">
+          {(status === 'OPEN' || status === 'COLLECTED') && <Icon name="check" />}
           {copy.statusLabels[status]}
         </span>
+        <img alt="" className={styles.harvest} src={harvest} />
         <p className={styles.term}>{copy.quantityLabel}</p>
-        <p className={styles.quantity}>{formatGrams(grainGrams, lang)}</p>
+        <p className={styles.quantity}>
+          {amount} <span>{unit}</span>
+        </p>
       </div>
       <div className={styles.ticketBody}>
         {code && (
           <div className={styles.codeBlock}>
             <p className={styles.term}>{copy.codeLabel}</p>
-            <p className={styles.codeValue}>{code}</p>
+            <p className={styles.codeValue}>{formatCode(code)}</p>
           </div>
         )}
         {receiptId && (
@@ -58,11 +76,13 @@ export function PassTicket({
             <p className={styles.detailValue}>{receiptId}</p>
           </div>
         )}
-        <div>
+        <div className={styles.detail}>
+          <Icon name="clock" />
           <p className={styles.term}>{copy.hoursLabel}</p>
           <p className={styles.detailValue}>{hours}</p>
         </div>
-        <div>
+        <div className={styles.detail}>
+          <Icon name="pin" />
           <p className={styles.term}>{copy.locationLabel}</p>
           <p className={styles.detailValue}>{place}</p>
           <p>{instructions}</p>

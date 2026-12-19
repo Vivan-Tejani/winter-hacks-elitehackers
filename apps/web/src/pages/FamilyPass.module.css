@@ -1,17 +1,21 @@
 .page {
   position: relative;
   min-height: 100vh;
-  padding: var(--space-4);
-  background: linear-gradient(180deg, #bfd2e1, #e8eff5 24rem);
+  padding: 2rem 1.08rem 4rem;
+  background:
+    radial-gradient(ellipse at 70% 20%, #e4eef6, transparent 65%), linear-gradient(#f7fafb, #d8e5f1);
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--color-text);
 }
 
 .container {
   position: relative;
-  max-width: 27.5rem;
+  max-width: 28rem;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: 1rem;
 }
 
 .topBar {
@@ -22,13 +26,19 @@
 }
 
 .title {
-  font-size: 1.15rem;
+  font-size: 1.13rem;
+  display: flex;
+  align-items: center;
+  gap: 0.52rem;
+  color: var(--color-primary);
 }
 
 .sampleNote {
-  padding: var(--space-3) var(--space-4);
+  padding: 0;
   border-radius: var(--radius-md);
-  background-color: var(--color-surface);
+  background: transparent;
+  font-size: 0.96rem;
+  color: #435652;
 }
 
 .langGroup {
@@ -36,7 +46,6 @@
   flex-shrink: 0;
   padding: 3px;
   border-radius: 999px;
-  background-color: var(--color-surface);
 }
 
 .langButton {
@@ -55,65 +64,82 @@
   font-weight: 700;
 }
 
-/* A paper ration slip: ink header, torn edge, big numbers */
 .ticket {
-  border-radius: var(--radius-lg);
+  border-radius: 1.3rem;
   overflow: hidden;
-  box-shadow: var(--shadow-soft);
-  background-color: var(--color-surface);
+  background: transparent;
+  filter: drop-shadow(0 2px 2px #50330314) drop-shadow(0 16px 22px #402d111c);
+}
+
+.compact {
+  composes: ticket;
 }
 
 .ticketTop {
-  background: var(--dusk);
+  background:
+    radial-gradient(circle at 85% 65%, #207468, transparent 50%),
+    linear-gradient(118deg, #0c453f, #0c5b54);
   color: var(--color-primary-contrast);
-  padding: var(--space-5) var(--space-5) var(--space-6);
+  padding: 1.35rem 1.6rem 1.16rem;
+  position: relative;
+  isolation: isolate;
+  mask:
+    radial-gradient(circle at bottom left, transparent 10px, #000 11px) left/51% 100% no-repeat,
+    radial-gradient(circle at bottom right, transparent 10px, #000 11px) right/51% 100% no-repeat;
 }
 
 .term {
-  font-size: 1rem;
+  font-size: 0.95rem;
   color: var(--color-text-muted);
+  line-height: 1.4;
+  font-weight: 500;
 }
 
 .ticketTop .term {
-  color: #d3dcf0;
-  margin-top: var(--space-4);
+  color: #e0f1e9;
+  margin-top: 1.07rem;
 }
 
 .quantity {
   font-family: var(--font-display);
-  font-size: 3.75rem;
-  line-height: 1;
+  font-size: 3.12rem;
+  line-height: 1.06;
+  font-weight: 750;
+  letter-spacing: -0.04em;
 }
 
 .ticketBody {
   position: relative;
   display: grid;
-  gap: var(--space-4);
-  padding: var(--space-5);
+  gap: 1.07rem;
+  padding: 1.38rem 1.56rem 1.24rem;
+  background: var(--color-card);
+  mask:
+    radial-gradient(circle at left top, transparent 10px, #000 11px) left/51% 100% no-repeat,
+    radial-gradient(circle at right top, transparent 10px, #000 11px) right/51% 100% no-repeat;
 }
 
 .ticketBody::before {
   content: '';
   position: absolute;
-  top: -10px;
-  left: 0;
-  right: 0;
-  height: 20px;
-  background: radial-gradient(circle at 12px 10px, var(--color-surface) 7px, transparent 7.5px);
-  background-size: 24px 20px;
-  background-repeat: repeat-x;
+  height: 1px;
+  background: repeating-linear-gradient(90deg, #bbbeac 0 5px, transparent 5px 10px);
+  inset: 5px 15px auto;
 }
 
 .statusPill {
-  display: inline-block;
-  padding: 0.15rem var(--space-3);
+  display: inline-flex;
+  padding: 0.22rem 0.69rem;
   border-radius: 999px;
   font-weight: 700;
+  align-items: center;
+  gap: 0.36rem;
+  font-size: 0.91rem;
 }
 
 .open {
-  background-color: var(--color-ok-bg);
-  color: var(--color-ok-text);
+  color: #114e3d;
+  background: #d2f1db;
 }
 
 .upcoming {
@@ -127,20 +153,24 @@
 }
 
 .detailValue {
-  font-size: 1.15rem;
+  font-size: 1.125rem;
   font-weight: 700;
   overflow-wrap: anywhere;
   text-wrap: balance;
+  line-height: 1.38;
+  color: var(--color-text);
 }
 
 .codeBlock {
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  background-color: var(--color-warn-bg);
+  padding: 0.65rem 0.4rem;
+  border-radius: 0.75rem;
+  background: #fcf1d9;
+  text-align: center;
 }
 
 .codeBlock .term {
-  color: var(--color-warn-text);
+  color: #725322;
+  font-weight: 600;
 }
 
 .winterNote {
@@ -151,19 +181,21 @@
 
 .codeValue {
   font-family: var(--font-mono);
-  font-size: clamp(1.4rem, 7vw, 1.9rem);
-  font-weight: 700;
+  font-size: clamp(1.25rem, 6.5vw, 1.84rem);
+  font-weight: 750;
   white-space: nowrap;
+  line-height: 1.3;
+  letter-spacing: 0.022em;
+  color: #203834;
 }
 
 .card {
-  background-color: var(--color-surface);
   border-radius: var(--radius-md);
-  padding: var(--space-5);
+  padding: 1.12rem 1.4rem;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-3);
+  gap: 0.78rem;
 }
 
 .card h2 {
@@ -175,14 +207,22 @@
   min-height: 3.25rem;
   border: 0;
   border-radius: var(--radius-sm);
-  background-color: var(--color-marigold);
-  color: var(--color-primary);
+  color: #192e2c;
   font-weight: 700;
   cursor: pointer;
+  padding: 0.72rem 1.18rem;
+  gap: 0.62rem;
+  font-size: 1.05rem;
+  letter-spacing: -0.015em;
+  background: var(--color-marigold);
+  box-shadow: 0 2px 0 #91530d29;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .audioButton:hover {
-  background-color: var(--color-marigold-hover);
+  background: var(--color-marigold-hover);
 }
 
 .audioButton:disabled {
@@ -199,4 +239,235 @@
   color: var(--color-warn-text);
   border-radius: var(--radius-sm);
   padding: var(--space-3);
+}
+
+.ticketTop:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: repeating-radial-gradient(
+    circle at 82% 83%,
+    transparent 0 10px,
+    #fff1d10c 10.5px 11px
+  );
+}
+
+.harvest {
+  width: 39%;
+  position: absolute;
+  right: 3.4%;
+  bottom: 5%;
+  z-index: -1;
+  transform: rotate(-4deg);
+}
+
+.statusPill svg {
+  width: 0.97rem;
+  height: 0.97rem;
+  border-radius: 50%;
+  padding: 0.12rem;
+  stroke-width: 3;
+  color: white;
+  background: var(--color-primary);
+}
+
+.quantity span {
+  font-size: 0.67em;
+  letter-spacing: 0;
+}
+
+.detail {
+  position: relative;
+  padding-left: 2.18rem;
+  line-height: 1.43;
+  color: #4b5f5d;
+}
+
+.detail svg {
+  position: absolute;
+  left: 0;
+  top: 0.15rem;
+  width: 1.36rem;
+  height: 1.36rem;
+  color: var(--color-primary);
+}
+
+.detail + .detail {
+  padding-top: 0.8rem;
+  border-top: 1px solid #ebe9de;
+}
+
+.detail + .detail svg {
+  top: 0.97rem;
+}
+
+.detailValue + p {
+  margin-top: 0.14rem;
+}
+
+.title img {
+  width: 2.25rem;
+  height: auto;
+}
+
+.sampleNote a {
+  font-weight: 700;
+}
+
+.langGroup,
+.card {
+  border: 1px solid #e5e0d1;
+  box-shadow: var(--shadow-soft);
+  background: #fffffc;
+}
+
+.card summary {
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.card[lang='hi'] summary,
+.sampleNote[lang='hi'] {
+  font-size: 1.1rem;
+}
+
+@media (max-width: 1100px) {
+  .compact .codeValue {
+    font-size: 1.6rem;
+  }
+
+  .compact .ticketBody,
+  .compact .ticketTop {
+    padding-inline: 1.1rem;
+  }
+
+  .compact .detailValue {
+    font-size: 1.03rem;
+  }
+}
+
+@media (max-width: 859px) {
+  .compact .detailValue {
+    font-size: 1.12rem;
+  }
+
+  .compact .ticketBody,
+  .compact .ticketTop {
+    padding-inline: 1.4rem;
+  }
+
+  .compact .codeValue {
+    font-size: clamp(1.22rem, 6.65vw, 1.86rem);
+  }
+}
+
+@media (max-width: 540px) {
+  .page {
+    padding: 1.06rem 1rem 3rem;
+  }
+
+  .title {
+    font-size: 1.03rem;
+  }
+
+  .title img {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  .langButton {
+    font-size: 0.94rem;
+    padding-inline: 0.67rem;
+  }
+
+  .ticketBody,
+  .ticketTop {
+    padding-inline: 1.27rem;
+  }
+
+  .codeValue {
+    font-size: clamp(1.2rem, 6.9vw, 1.84rem);
+  }
+
+  .quantity {
+    font-size: 2.9rem;
+  }
+
+  .card {
+    padding: 1.12rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .title img {
+    display: none;
+  }
+
+  .compact .ticketBody,
+  .compact .ticketTop {
+    padding-inline: 1.05rem;
+  }
+
+  .quantity {
+    font-size: 2.58rem;
+  }
+}
+
+@media print {
+  .ticket {
+    filter: none;
+  }
+
+  .ticketTop {
+    color: #102e29;
+    background: white;
+  }
+
+  .ticketTop .term {
+    color: #23473f;
+  }
+}
+
+@media (min-width: 860px) and (max-height: 800px) {
+  .compact .ticketTop {
+    padding-block: 1.12rem 0.96rem;
+  }
+
+  .compact .ticketBody {
+    padding-block: 1.13rem;
+    gap: 0.86rem;
+  }
+
+  .compact .ticketTop .term {
+    margin-top: 0.72rem;
+  }
+
+  .compact .quantity {
+    font-size: 2.92rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .compact .statusPill {
+    font-size: 0.94rem;
+  }
+}
+
+.audioButton svg {
+  flex-shrink: 0;
+}
+
+.card details,
+.card audio {
+  max-width: 100%;
+}
+
+.ticketTop .quantity {
+  max-width: 64%;
+  text-wrap: balance;
+}
+
+.ticketTop .quantity span {
+  display: inline-block;
 }

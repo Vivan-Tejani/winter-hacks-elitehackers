@@ -13,3 +13,6 @@ test-results/
 .vevn
 https:/
 .gitignore
+
+# Local PoshanPass visual prototype
+/apps/web/design-draft.html

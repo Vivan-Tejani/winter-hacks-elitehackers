@@ -76,7 +76,7 @@ export function StaffTasks({ session }: { session: StaffSession }) {
   const pending = data?.items.filter((row) => row.status === 'REQUESTED').length;
   const issued = data?.items.filter((row) => row.status === 'APPROVED').length;
   return (
-    <div className={styles.card + ' ' + ui.tasks}>
+    <div className={ui.tasks}>
       {session.role !== 'OPERATOR' && <NotificationLink session={session} />}
       <Link className={ui.task} to="/staff/recoveries">
         <h2>Recovery pickups</h2>

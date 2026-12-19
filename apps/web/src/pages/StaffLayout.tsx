@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { StaffRole } from '@poshanpass/domain';
-import { Link, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
   buildCognitoLogoutUrl,
   completeCognitoCallbackIfPresent,
@@ -14,7 +14,7 @@ import {
   type StaffSession,
 } from '../auth/staffAuth.js';
 import { Logo } from '../components/Logo.js';
-import { WinterBackdrop, WinterTreeline } from '../components/WinterBackdrop.js';
+import { Icon } from '../components/Icon.js';
 import { WinterScene } from '../components/WinterScene.js';
 import { SiteFooter } from '../components/SiteFooter.js';
 import { ROLE_LABELS } from '../lib/format.js';
@@ -91,7 +91,7 @@ export function StaffLayout() {
         <a href="#main" className={styles.skipLink}>
           Skip to main content
         </a>
-        {session && <WinterBackdrop />}
+
         <header className={styles.header}>
           <div className={styles.headerInner}>
             <Link to="/staff" className={styles.brand}>
@@ -108,17 +108,17 @@ export function StaffLayout() {
                 className={session.role === 'COORDINATOR' ? styles.coordinatorNav : styles.nav}
                 aria-label="Staff navigation"
               >
-                <Link to="/staff" className={styles.navLink}>
+                <NavLink end to="/staff" className={styles.navLink ?? ''}>
                   Campaigns
-                </Link>
+                </NavLink>
                 {session.role === 'COORDINATOR' && (
                   <>
-                    <Link to="/staff/follow-ups" className={styles.navLink}>
+                    <NavLink to="/staff/follow-ups" className={styles.navLink ?? ''}>
                       Missed pickups
-                    </Link>
-                    <Link to="/staff/notices/new" className={styles.navLink}>
+                    </NavLink>
+                    <NavLink to="/staff/notices/new" className={styles.navLink ?? ''}>
                       New notice
-                    </Link>
+                    </NavLink>
                   </>
                 )}
                 <button type="button" onClick={handleSignOut} className={styles.navLink}>
@@ -145,7 +145,8 @@ export function StaffLayout() {
               <div>
                 <h1 id="staff-signin-heading">Sign in</h1>
                 <p className={styles.muted}>
-                  Three people share each distribution, so no one can approve and hand out food alone.
+                  Three people share each distribution, so no one can approve and hand out food
+                  alone.
                 </p>
               </div>
               <div className={styles.roleGrid}>
@@ -156,6 +157,7 @@ export function StaffLayout() {
                     className={styles.roleCard}
                     onClick={() => handleSignInDemo(account)}
                   >
+                    <Icon name={account.role} />
                     <strong>
                       Sign in as {ROLE_LABELS[account.role]}
                       <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
@@ -195,7 +197,7 @@ export function StaffLayout() {
             </section>
           )}
         </main>
-        {session && <WinterTreeline />}
+
         <SiteFooter />
       </div>
     </StaffAuthContext.Provider>

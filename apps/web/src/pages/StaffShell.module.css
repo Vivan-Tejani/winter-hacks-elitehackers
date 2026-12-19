@@ -8,9 +8,10 @@
 
 .header {
   position: relative;
-  background-color: var(--color-primary);
-  color: var(--color-primary-contrast);
-  padding: var(--space-3) 0;
+  background: #fffdf7;
+  color: var(--color-text);
+  border-bottom: 1px solid #deded3;
+  padding: 1rem 0;
 }
 
 .headerInner {
@@ -26,16 +27,11 @@
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  font-family: var(--font-display);
-  font-size: 1.35rem;
+  gap: 0.6rem;
   text-decoration: none;
-  color: inherit;
-}
-
-.brand img {
-  border-radius: var(--radius-sm);
-  outline: 1px solid rgb(255 255 255 / 25%);
+  color: var(--color-primary);
+  font: 800 1.42rem/1 var(--font-sans);
+  letter-spacing: -0.06em;
 }
 
 .nav {
@@ -50,19 +46,8 @@
   margin: 0 calc(-1 * var(--space-3)) 0 auto;
 }
 
-@media (max-width: 640px) {
-  .header .nav {
-    flex: 1 0 100%;
-    margin-left: calc(-1 * var(--space-3));
-  }
-
-  .header .roleTag {
-    margin-left: auto;
-  }
-}
-
 .navLink {
-  padding: var(--space-1) var(--space-3);
+  padding: 0.72rem 0.84rem;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -70,10 +55,13 @@
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
+  min-height: 2.75rem;
+  line-height: 1.4;
+  font-size: 0.96rem;
 }
 
 .navLink:hover {
-  background-color: rgb(255 255 255 / 14%);
+  background: #eaf2eb;
 }
 
 .coordinatorNav {
@@ -93,23 +81,14 @@
   }
 }
 
-@media (max-width: 373px) {
-  .header .coordinatorNav {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .coordinatorNav .navLink {
-    text-align: left;
-  }
-}
-
 .roleTag {
-  padding: 0.1rem var(--space-3) 0;
+  padding: 0.29rem 0.68rem;
   border-radius: 999px;
-  border: 1px solid rgb(255 255 255 / 45%);
-  font-size: 0.95rem;
+  border: 0;
+  font-size: 0.82rem;
   font-weight: 600;
+  color: var(--color-primary);
+  background: #e2eee5;
 }
 
 .footer {
@@ -122,11 +101,13 @@
   justify-content: space-between;
   gap: var(--space-1) var(--space-5);
   color: var(--color-text-muted);
-  font-size: 0.95rem;
+  font-size: 0.88rem;
+  padding-block: 1.5rem;
+  align-items: center;
 }
 
 .motionToggle {
-  min-height: 1.75rem;
+  min-height: 2.75rem;
   padding: 0;
   border: 0;
   background: none;
@@ -147,11 +128,19 @@
   width: 100%;
   max-width: var(--page);
   margin: 0 auto;
-  padding: var(--space-6) var(--space-4) var(--space-7);
+  padding: 1.42rem var(--space-4) var(--space-7);
 }
 
-.backHome {
+.buttonSecondary.backHome {
   margin-block-end: var(--space-4);
+  font-size: 0.94rem;
+  font-weight: 600;
+  min-height: 2.75rem;
+  background: transparent;
+  color: #385852;
+  border: none;
+  padding: 0.28rem 0.35rem 0.28rem 0;
+  gap: 0.16rem;
 }
 
 .stack {
@@ -169,10 +158,10 @@
 }
 
 .card {
-  background-color: var(--color-surface);
-  border: 1px solid #dde6ee;
-  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
   box-shadow: var(--shadow-soft);
+  border-radius: var(--radius-md);
   padding: var(--space-5);
 }
 
@@ -198,11 +187,12 @@
 
 .pill {
   display: inline-block;
-  padding: 0.25rem var(--space-3) 0.1rem;
+  padding: 0.27rem 0.68rem;
   line-height: 1.4;
   border-radius: 999px;
-  font-size: 0.95rem;
-  font-weight: 700;
+  font-size: 0.85rem;
+  font-weight: 650;
+  max-width: 100%;
 }
 
 .toneNeutral {
@@ -230,31 +220,22 @@
   color: var(--color-danger-text);
 }
 
-/* Sign-in stands in the winter scene itself */
 .dusk {
-  background: var(--color-primary);
-}
-
-.dusk .header {
-  background: transparent;
+  background: var(--sky);
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--color-text);
 }
 
 .dusk .main {
   position: relative;
   max-width: none;
-  padding: var(--space-6) max(var(--space-4), calc((100% - var(--page)) / 2 + var(--space-4))) 18rem;
+  padding: var(--space-6) max(var(--space-4), calc((100% - var(--page)) / 2 + var(--space-4)))
+    clamp(13rem, 19vw, 21rem);
 }
 
 .dusk .main > :not([aria-hidden]) {
   position: relative;
-}
-
-.dusk h1 {
-  color: #fff;
-}
-
-.dusk h1 + p {
-  color: #dbe6ef;
 }
 
 .dusk .footer {
@@ -265,16 +246,8 @@
   background-color: var(--color-bg);
 }
 
-.dusk .roleCard {
-  border-color: transparent;
-}
-
-.dusk .card h1,
-.dusk .card h1 + p {
-  color: inherit;
-}
-
 /* Sign-in */
+
 .roleGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
@@ -285,11 +258,12 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-2);
-  padding: var(--space-5);
+  gap: 0.7rem;
+  padding: 1.7rem;
+  border-radius: 1.25rem;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
+  box-shadow: var(--shadow-soft);
+  background: var(--color-card);
   color: inherit;
   text-align: left;
   cursor: pointer;
@@ -297,7 +271,8 @@
 }
 
 .roleCard:hover {
-  border-color: var(--color-primary);
+  border-color: #318176;
+  box-shadow: 0 8px 26px #204c3917;
 }
 
 .roleCard strong {
@@ -306,19 +281,22 @@
   justify-content: space-between;
   width: 100%;
   font-family: var(--font-display);
-  font-size: 1.2rem;
-  color: var(--color-primary);
+  font-size: 1.23rem;
+  color: var(--color-text);
+  letter-spacing: -0.03em;
+  gap: 0.25rem;
 }
 
 .roleCard svg {
   transition: transform 0.15s;
 }
 
-.roleCard:hover svg {
+.roleCard:hover strong svg {
   transform: translateX(4px);
 }
 
 /* Campaign list */
+
 .campaignRow {
   display: grid;
   gap: var(--space-3) var(--space-5);
@@ -328,6 +306,10 @@
 @media (min-width: 768px) {
   .campaignRow {
     grid-template-columns: 1fr auto;
+  }
+
+  .splitGrid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
 
@@ -346,12 +328,14 @@
 }
 
 /* Paired cards keep their buttons on one line. */
+
 .splitGrid .cardStack > div:last-child {
   width: 100%;
   margin-top: auto;
 }
 
 /* Progress */
+
 .steps {
   list-style: none;
   display: flex;
@@ -364,22 +348,23 @@
   flex: 1;
   min-width: 0;
   padding-top: var(--space-2);
-  border-top: 0.25rem solid #b1c3d2;
+  border-top: 0.25rem solid #d7ded7;
   color: var(--color-text-muted);
   font-size: 0.95rem;
 }
 
 .steps .stepDone {
-  border-color: var(--color-primary);
+  border-color: #448374;
 }
 
 .steps .stepCurrent {
-  border-color: var(--color-marigold);
+  border-color: #e9a12a;
   color: var(--color-text);
   font-weight: 700;
 }
 
 /* Five labels do not fit a phone; the bars show position and only the current one is named. */
+
 @media (max-width: 560px) {
   .steps li {
     white-space: nowrap;
@@ -391,6 +376,10 @@
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+
+  .steps .stepCurrent {
+    min-width: max-content;
   }
 
   .steps li:last-child.stepCurrent {
@@ -414,6 +403,7 @@
 }
 
 /* The live region must stay in the page while empty, but should not leave a gap. */
+
 .nextPanel > [aria-live]:empty {
   margin-top: calc(-1 * var(--space-4));
 }
@@ -424,19 +414,20 @@
 
 .nextPanel .buttonSecondary {
   background: transparent;
-  color: inherit;
-  border-color: rgb(255 255 255 / 50%);
+  color: white;
+  border: 1px solid #fffb;
 }
 
 .nextPanel .buttonSecondary:hover {
-  background-color: rgb(255 255 255 / 12%);
+  background: #ffffff17;
 }
 
 .nextPanel .hint {
-  color: #d3dcf0;
+  color: #e0f1e9;
 }
 
 /* Facts */
+
 .facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
@@ -445,6 +436,7 @@
 }
 
 /* Same columns as the row above it, even with fewer items. */
+
 .factsSplit {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5rem), 1fr));
   margin-top: var(--space-5);
@@ -493,12 +485,6 @@
   gap: var(--space-5);
 }
 
-@media (min-width: 768px) {
-  .splitGrid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-}
-
 .filterRow {
   display: grid;
   gap: var(--space-3);
@@ -541,6 +527,7 @@
 }
 
 /* Links in a dense list still need a comfortable touch height. */
+
 .registerActions a {
   padding: var(--space-2) 0;
 }
@@ -557,6 +544,7 @@
 }
 
 /* Past campaigns */
+
 .pastRow {
   display: flex;
   flex-wrap: wrap;
@@ -598,6 +586,7 @@
 }
 
 /* Forms */
+
 .formGroup {
   display: flex;
   flex-direction: column;
@@ -659,6 +648,7 @@ fieldset.formGroup {
 
 .dropzone:hover {
   border-color: var(--color-primary);
+  background-color: var(--color-ok-bg);
 }
 
 .dropzone:focus-within {
@@ -672,6 +662,7 @@ fieldset.formGroup {
 }
 
 /* The real input covers the zone, so clicks and drops both land on it. */
+
 .dropzone input {
   position: absolute;
   inset: 0;
@@ -686,23 +677,26 @@ fieldset.formGroup {
   align-items: center;
   justify-content: center;
   min-height: 2.75rem;
-  /* The typeface sits high in its line, so the extra top space centres it. */
-  padding: calc(var(--space-2) + 0.12em) var(--space-5) var(--space-2);
+  padding: 0.72rem 1.18rem;
   line-height: 1.3;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   font-weight: 700;
   text-decoration: none;
   cursor: pointer;
+  gap: 0.62rem;
+  font-size: 0.96rem;
+  letter-spacing: -0.015em;
 }
 
 .buttonPrimary {
-  background-color: var(--color-marigold);
-  color: var(--color-primary);
+  color: #192e2c;
+  background: var(--color-marigold);
+  box-shadow: 0 2px 0 #91530d29;
 }
 
 .buttonPrimary:hover {
-  background-color: var(--color-marigold-hover);
+  background: var(--color-marigold-hover);
 }
 
 .buttonSecondary {
@@ -712,7 +706,8 @@ fieldset.formGroup {
 }
 
 .buttonSecondary:hover {
-  background-color: var(--color-surface-muted);
+  background: #ebf3ed;
+  border-color: #367569;
 }
 
 .buttonPrimary:disabled,
@@ -810,6 +805,7 @@ fieldset.formGroup {
 }
 
 /* Pickup station */
+
 .station {
   width: 100%;
   max-width: 35rem;
@@ -824,11 +820,13 @@ fieldset.formGroup {
 .quantity {
   font-family: var(--font-display);
   font-size: clamp(3rem, 14vw, 4rem);
+  font-weight: 750;
+  letter-spacing: -0.04em;
   line-height: 1;
 }
 
 .receipt {
-  background-color: var(--color-ok);
+  background: var(--dusk);
   color: #fff;
   border-color: var(--color-ok);
 }
@@ -856,9 +854,6 @@ fieldset.formGroup {
   outline: none;
 }
 
-/* On ink, the blue focus ring disappears; marigold stays visible. */
-.header :focus-visible,
-.dusk .main :focus-visible,
 .nextPanel :focus-visible {
   outline-color: var(--color-marigold);
 }
@@ -893,4 +888,337 @@ fieldset.formGroup {
 
 .noWrap {
   white-space: nowrap;
+}
+
+.main h1 {
+  font-family: var(--font-story);
+  letter-spacing: -0.049em;
+  font-variation-settings:
+    'opsz' 65,
+    'SOFT' 25;
+  font-size: clamp(2.2rem, 4vw, 3.35rem);
+  color: var(--color-text);
+  font-weight: 550;
+}
+
+.dusk .header {
+  background: transparent;
+}
+
+.brand img {
+  width: 2.32rem;
+  height: 2.32rem;
+}
+
+.header .nav button {
+  color: #5a6964;
+}
+
+.dusk h1 + p {
+  color: var(--color-text-muted);
+  font-size: 1.08rem;
+  max-width: 39rem;
+}
+
+.roleCard > svg {
+  border-radius: 0.85rem;
+  color: var(--color-primary);
+  background: #dfede5;
+  width: 3.13rem;
+  height: 3.13rem;
+  padding: 0.72rem;
+  margin-bottom: 0.5rem;
+}
+
+.roleCard:nth-child(2) > svg {
+  color: #855312;
+  background: #fff0cf;
+}
+
+.roleCard:nth-child(3) > svg {
+  color: #435886;
+  background: #eaeef7;
+}
+
+.navLink[aria-current='page'] {
+  color: var(--color-primary);
+  background: #e6f0e9;
+}
+
+.totals {
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-soft);
+  background:
+    repeating-radial-gradient(circle at 95% 180%, transparent 0 13px, #fff1d109 13.5px 14px),
+    var(--dusk);
+  color: white;
+  padding: 1.85rem 2rem;
+}
+
+.totals .facts {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
+}
+
+.totals .facts > div {
+  display: grid;
+  grid-template-columns: 1fr;
+  row-gap: 0.18rem;
+  align-items: center;
+}
+
+.totals .facts > div + div {
+  border-left: 1px solid #ffffff38;
+  padding-left: clamp(1.2rem, 3.2vw, 2.8rem);
+}
+
+.totals svg {
+  background: #fff2d416;
+  padding: 0.82rem;
+  width: 3.12rem;
+  height: 3.12rem;
+  border-radius: 1rem;
+  color: #ffd384;
+}
+
+.totals dt {
+  color: #d7e9dc;
+  font-weight: 550;
+  position: relative;
+}
+
+.totals .big {
+  font-size: 1.85rem;
+  letter-spacing: -0.035em;
+}
+
+@media (max-width: 859px) {
+  .dusk .roleGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .dusk .roleCard {
+    padding: 1.15rem 1.3rem;
+  }
+
+  .roleCard > svg {
+    height: 2.7rem;
+    width: 2.7rem;
+  }
+
+  .header .nav {
+    flex-basis: 100%;
+    margin-left: -0.3rem;
+    justify-content: space-between;
+  }
+
+  .roleTag {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 540px) {
+  .dusk .main {
+    padding-top: 1rem;
+  }
+
+  .header .navLink {
+    font-size: 0.85rem;
+    padding-inline: 0.2rem;
+  }
+
+  .card {
+    padding: 1.15rem;
+  }
+
+  .brand {
+    font-size: 1.23rem;
+  }
+
+  .roleTag {
+    font-size: 0.75rem;
+  }
+
+  .dusk .roleGrid {
+    gap: 0.9rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .roleCard strong {
+    font-size: 1.1rem;
+  }
+
+  .header .nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .header .navLink {
+    text-align: left;
+  }
+
+  .roleTag {
+    font-size: 0.71rem;
+    padding: 0.25rem 0.45rem;
+  }
+
+  .brand {
+    font-size: 1.15rem;
+    gap: 0.35rem;
+  }
+}
+
+@media (max-width: 960px) {
+  .totals .facts > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    align-items: flex-start;
+  }
+
+  .totals svg {
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0.55rem;
+    border-radius: 0.7rem;
+  }
+
+  .totals .big {
+    font-size: 1.6rem;
+  }
+}
+
+@media (max-width: 710px) {
+  .totals .facts {
+    grid-template-columns: 1fr;
+  }
+
+  .totals .facts > div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 0.72rem;
+    align-items: center;
+  }
+
+  .totals svg {
+    width: 2.18rem;
+    height: 2.18rem;
+    padding: 0.42rem;
+  }
+
+  .totals .facts > div + div {
+    padding: 1rem 0 0;
+    margin-top: 1rem;
+    border-left: 0;
+    border-top: 1px solid #ffffff30;
+  }
+
+  .totals .big {
+    font-size: 1.28rem;
+  }
+
+  .totals dt {
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 0.72rem;
+  }
+
+  .totals {
+    padding: 1.15rem;
+  }
+}
+
+@media (max-width: 370px) {
+  .totals svg {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .pageHead > .nav,
+  .pageHead > .nav > a {
+    width: 100%;
+  }
+
+  .pageHead > .nav {
+    gap: 0.58rem;
+  }
+
+  .dateRow {
+    flex-wrap: wrap;
+  }
+
+  .dateRow .input {
+    flex: 1 1 9rem;
+  }
+
+  .registerActions {
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .codeInput {
+    letter-spacing: 0.03em;
+  }
+
+  .facts {
+    grid-template-columns: 1fr;
+  }
+}
+
+.totals .muted {
+  color: #e0f1e9;
+}
+
+@media (min-width: 961px) {
+  .totals dt,
+  .totals dd {
+    padding-left: 4.12rem;
+  }
+
+  .totals svg {
+    position: absolute;
+    left: 0;
+    top: 0.35rem;
+  }
+}
+
+@media (min-width: 711px) and (max-width: 960px) {
+  .totals svg {
+    display: block;
+    margin-bottom: 0.5rem;
+  }
+}
+
+.input:focus {
+  border-color: var(--color-primary);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--color-danger-text);
+}
+
+.handover .quantity {
+  color: var(--color-primary);
+}
+
+.receipt .quantity,
+.receipt .muted,
+.receipt .hint {
+  color: inherit;
+}
+
+.register li:hover,
+.pastRow:hover {
+  background-color: var(--color-surface-muted);
+}
+
+.pageHead > *,
+.splitGrid > *,
+.stack > *,
+.facts > *,
+.formGroup > * {
+  min-width: 0;
 }
