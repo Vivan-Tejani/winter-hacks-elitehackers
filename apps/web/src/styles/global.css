@@ -64,8 +64,13 @@ a {
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
+}
+
+code {
+  font-family: var(--font-mono);
 }
 
 ::placeholder {

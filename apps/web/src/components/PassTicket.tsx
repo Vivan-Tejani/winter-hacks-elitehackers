@@ -81,7 +81,7 @@ export function PassTicket({
         {receiptId && (
           <div className={styles.codeBlock}>
             <p className={styles.term}>{copy.receiptLabel}</p>
-            <p className={styles.detailValue}>{receiptId}</p>
+            <p><code>{receiptId}</code></p>
             {collectedAt && <p>{collectedAt}</p>}
           </div>
         )}

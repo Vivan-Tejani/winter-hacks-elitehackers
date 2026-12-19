@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { BackButton } from '../components/BackButton.js';
 import { formatPickupWindow } from '@poshanpass/domain/pickupWindow';
 import { Logo } from '../components/Logo.js';
 import { Icon } from '../components/Icon.js';
@@ -52,6 +53,7 @@ export function HomePage() {
         <div className={styles.hero}>
           <WinterScene />
           <div className={styles.heroInner}>
+            <BackButton />
             <p className={styles.brand}>
               <Logo /> PoshanPass{' '}
               <span className={styles.hindi} lang="hi">

@@ -131,8 +131,11 @@
   padding: 1.42rem var(--space-4) var(--space-7);
 }
 
-.buttonSecondary.backHome {
+.backRow {
   margin-block-end: var(--space-4);
+}
+
+.buttonSecondary.backHome {
   font-size: 0.94rem;
   font-weight: 600;
   min-height: 2.75rem;

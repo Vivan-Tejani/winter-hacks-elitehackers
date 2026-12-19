@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { StaffRole } from '@poshanpass/domain';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { BackButton } from '../components/BackButton.js';
 import {
   buildCognitoLogoutUrl,
   completeCognitoCallbackIfPresent,
@@ -45,6 +46,7 @@ const ROLE_TASKS: Record<StaffRole, string> = {
 };
 
 export function StaffLayout() {
+  const { pathname } = useLocation();
   const [session, setSession] = useState<StaffSession | null>(() => loadStaffSession());
   const [authError, setAuthError] = useState<string | null>(null);
   const reviewTarget = useRef<string | null>(null);
@@ -130,9 +132,12 @@ export function StaffLayout() {
         </header>
         <main id="main" tabIndex={-1} className={styles.main}>
           {!session && <WinterScene />}
-          <Link to="/" className={`${styles.buttonSecondary} ${styles.backHome}`}>
-            <span aria-hidden="true">←&nbsp;</span>Back to home
-          </Link>
+          <div className={`${styles.nav} ${styles.backRow}`}>
+            <BackButton fallback={/^\/staff\/?$/.test(pathname) ? '/' : '/staff'} />
+            <Link to="/" className={`${styles.buttonSecondary} ${styles.backHome}`}>
+              Back to home
+            </Link>
+          </div>
           {authError && (
             <div className={styles.errorBox} role="alert">
               {authError}

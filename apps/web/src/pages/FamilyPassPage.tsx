@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { BackButton } from '../components/BackButton.js';
+import { PassAudioControls } from '../components/PassAudioControls.js';
 import type { FamilyPassStatus, PickupSite, PickupWindow } from '@poshanpass/domain';
 import { formatPickupWindow } from '@poshanpass/domain/pickupWindow';
 import { getAuthMode } from '../auth/staffAuth.js';
@@ -117,6 +119,7 @@ function FamilyPassContent({ sample, token }: { sample: boolean; token: string }
     <div className={styles.page}>
       <WinterScene muted />
       <main className={styles.container} aria-labelledby="family-pass-title">
+        <BackButton fallback="/" label={lang === 'hi' ? 'वापस' : 'Back'} />
         <div className={styles.topBar}>
           <h1 id="family-pass-title" className={styles.title} lang={lang}>
             <Logo />
@@ -221,6 +224,7 @@ function PassAudio({ lang, sample, token, passData }: {
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [audioLoading, setAudioLoading] = useState(false);
   const [audioFailed, setAudioFailed] = useState(false);
+  const player = useRef<HTMLAudioElement>(null);
   const activeRequest = useRef<AbortController | null>(null);
   const speaking = useRef(false);
 
@@ -256,6 +260,12 @@ function PassAudio({ lang, sample, token, passData }: {
     if (sample) {
       setAudioFailed(false);
       setAudioUrl(SAMPLE_PASS_AUDIO);
+      // Safari requires play() in the click handler, before React updates the UI.
+      const audio = player.current;
+      if (audio?.error) audio.load();
+      void audio?.play().catch(() => {
+        // The player still exposes a Play button if playback is blocked.
+      });
       return;
     }
     if (!token) return;
@@ -282,7 +292,14 @@ function PassAudio({ lang, sample, token, passData }: {
 
   return (
     <section className={styles.audioPanel} aria-label={copy.audioHeading} lang={lang}>
-      {audioUrl && <audio controls autoPlay src={audioUrl} onError={handleAudioError} />}
+      <audio
+        ref={player}
+        autoPlay={!sample}
+        preload={sample ? 'none' : 'metadata'}
+        src={sample ? SAMPLE_PASS_AUDIO : audioUrl ?? undefined}
+        onError={handleAudioError}
+      />
+      {audioUrl && player.current && <PassAudioControls audio={player.current} lang={lang} />}
       {audioFailed && (
         <div className={styles.notice} role="status">
           {copy.audioErrorNotice}

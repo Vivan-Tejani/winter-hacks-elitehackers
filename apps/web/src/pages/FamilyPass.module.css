@@ -237,10 +237,6 @@
   opacity: 0.6;
 }
 
-.audioPanel audio {
-  width: 100%;
-}
-
 .notice {
   width: 100%;
   background-color: var(--color-warn-bg);
@@ -471,8 +467,7 @@
   flex-shrink: 0;
 }
 
-.audioPanel details,
-.audioPanel audio {
+.audioPanel details {
   max-width: 100%;
 }
 

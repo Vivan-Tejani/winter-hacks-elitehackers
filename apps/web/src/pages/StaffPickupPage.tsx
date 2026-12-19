@@ -290,7 +290,7 @@ export function StaffPickupPage() {
             <h2>{receiptState === 'new' ? 'Handover confirmed' : receiptState === 'recovered' ? 'Original receipt recovered' : 'Already collected'}</h2>
             <p className={styles.quantity}>{formatGrams(receipt.grainGrams)}</p>
             <p>
-              Receipt {receipt.receiptId}
+              Receipt <code>{receipt.receiptId}</code>
               <br />
               {formatIst(receipt.collectedAt)}
             </p>
