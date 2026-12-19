@@ -1,4 +1,5 @@
 import type { FamilyPassStatus } from '@poshanpass/domain';
+import type { ReactNode } from 'react';
 import type { FamilyPassCopy, SupportedLanguage } from '../i18n/copy.js';
 import { formatGrams } from '../lib/format.js';
 import { Icon } from './Icon.js';
@@ -30,6 +31,9 @@ export function PassTicket({
   instructions,
   hours,
   receiptId,
+  collectedAt,
+  closedMessage,
+  children,
   showWinterNote = false,
   compact = false,
 }: {
@@ -42,10 +46,14 @@ export function PassTicket({
   instructions: string;
   hours: string;
   receiptId?: string | undefined;
+  collectedAt?: string | undefined;
+  closedMessage?: string | undefined;
+  children?: ReactNode;
   showWinterNote?: boolean;
   compact?: boolean;
 }) {
   const [amount, unit] = formatGrams(grainGrams, lang).split(' ');
+  const waiting = status === 'OPEN' || status === 'UPCOMING';
   return (
     <section
       className={compact ? styles.compact : styles.ticket}
@@ -64,7 +72,7 @@ export function PassTicket({
         </p>
       </div>
       <div className={styles.ticketBody}>
-        {code && (
+        {waiting && code && (
           <div className={styles.codeBlock}>
             <p className={styles.term}>{copy.codeLabel}</p>
             <p className={styles.codeValue}>{formatCode(code)}</p>
@@ -74,19 +82,26 @@ export function PassTicket({
           <div className={styles.codeBlock}>
             <p className={styles.term}>{copy.receiptLabel}</p>
             <p className={styles.detailValue}>{receiptId}</p>
+            {collectedAt && <p>{collectedAt}</p>}
           </div>
         )}
-        <div className={styles.detail}>
-          <Icon name="clock" />
-          <p className={styles.term}>{copy.hoursLabel}</p>
-          <p className={styles.detailValue}>{hours}</p>
-        </div>
-        <div className={styles.detail}>
-          <Icon name="pin" />
-          <p className={styles.term}>{copy.locationLabel}</p>
-          <p className={styles.detailValue}>{place}</p>
-          <p>{instructions}</p>
-        </div>
+        {!waiting && closedMessage && <p>{closedMessage}</p>}
+        {children}
+        {waiting && (
+          <>
+            <div className={styles.detail}>
+              <Icon name="clock" />
+              <p className={styles.term}>{copy.hoursLabel}</p>
+              <p className={styles.detailValue}>{hours}</p>
+            </div>
+            <div className={styles.detail}>
+              <Icon name="pin" />
+              <p className={styles.term}>{copy.locationLabel}</p>
+              <p className={styles.detailValue}>{place}</p>
+              <p>{instructions}</p>
+            </div>
+          </>
+        )}
         {showWinterNote && <p className={styles.winterNote}>{copy.winterNote}</p>}
       </div>
     </section>

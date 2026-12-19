@@ -32,6 +32,8 @@ test('notice to pickup, using only the sample documents', async ({ page }) => {
   await page.getByRole('button', { name: 'Use the sample order' }).click();
   await page.getByRole('button', { name: 'Attach order' }).click();
   await expect(page.getByText('Order CHD/FCS/2026-27/112 attached.')).toBeVisible();
+  await expect(page.getByLabel('Pickup starts (IST)')).toHaveValue('');
+  await page.getByRole('button', { name: 'Use a demo window open now' }).click();
   await expectAccessible(page, 'campaign plan');
   await page.getByRole('button', { name: 'Create draft' }).click();
   await expect(state).toHaveText('Draft');
@@ -53,7 +55,29 @@ test('notice to pickup, using only the sample documents', async ({ page }) => {
   await expect(state).toHaveText('Approved');
 
   // 4. Coordinator publishes all 62 passes
+  let failStockLoad = true;
+  await page.route(/\/v1\/stock\?siteId=/, route => {
+    if (failStockLoad && route.request().headers()['authorization'] === 'Bearer dev:demo-sub-coordinator-01') {
+      failStockLoad = false;
+      return route.abort();
+    }
+    return route.continue();
+  });
   await switchTo(page, 'Coordinator');
+  const stock = page.getByRole('region', { name: 'Foodgrain stock' });
+  await expect(stock.getByRole('alert')).toHaveText('Stock totals could not be loaded.');
+  await stock.getByRole('button', { name: 'Retry stock totals' }).click();
+  await expect(stock.getByText('Ready', { exact: true })).toBeVisible();
+  await expect(stock.getByRole('alert')).toHaveCount(0);
+  const originalViewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 740 });
+  await stock.getByRole('button', { name: 'Record verified delivery' }).click();
+  await stock.getByLabel('Grain received (grams)').fill('1500');
+  await stock.getByLabel('Delivery reference').fill('E2E delivery note');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await stock.getByRole('button', { name: 'Save delivery' }).click();
+  await expect(stock.getByRole('status')).toHaveText('Verified delivery recorded.');
+  await page.setViewportSize(originalViewport);
   await page.getByRole('button', { name: 'Publish all passes' }).click();
   await expect(state).toHaveText('Published');
   await expect(page.getByRole('heading', { name: 'Family passes (62)' })).toBeVisible();
@@ -86,7 +110,14 @@ test('notice to pickup, using only the sample documents', async ({ page }) => {
     viewport: { width: 360, height: 740 },
   });
   const family = await familyContext.newPage();
+  let familyOffline = true;
+  await family.route('**/v1/family/pass', route => familyOffline ? route.abort() : route.continue());
   await family.goto(`http://127.0.0.1:4173${passHref}`);
+  const retryPass = family.getByRole('button', { name: 'Retry loading pass' });
+  await expect(retryPass).toBeVisible();
+  await expect(family.getByText('Pass unavailable')).toHaveCount(0);
+  familyOffline = false;
+  await retryPass.click();
   await expect(family.getByText('Ready for pickup')).toBeVisible();
   await expect(family.getByText('450 g', { exact: true })).toBeVisible();
   await expect(family.getByText(code, { exact: true })).toBeVisible();
@@ -99,8 +130,9 @@ test('notice to pickup, using only the sample documents', async ({ page }) => {
   await family.getByRole('button', { name: 'हिन्दी' }).click();
   await expect(family.getByText('पिकअप के लिए तैयार')).toBeVisible();
   await expect(family.getByText(/सुबह कोहरा हो सकता है/)).toBeVisible();
+  const audioResponse = family.waitForResponse('**/v1/family/audio');
   await family.getByRole('button', { name: 'हिन्दी ऑडियो चलाएं' }).click();
-  await expect(family.locator('audio')).toHaveAttribute('src', /\/v1\/local-audio\/.*\.mp3$/);
+  expect((await (await audioResponse).json()).audioUrl).toMatch(/\/v1\/local-audio\/.*\.mp3$/);
 
   // 6. Operator hands over the grain once
   await switchTo(page, 'Operator');
@@ -108,8 +140,18 @@ test('notice to pickup, using only the sample documents', async ({ page }) => {
   await page.locator('#pickup-code-input').fill(code);
   await page.getByRole('button', { name: 'Check code' }).click();
   await expectAccessible(page, 'pickup check');
+  // The counter loses the response after the API records the handover.
+  await page.route('**/pickup/redeem', async (route) => {
+    expect((await route.fetch()).ok()).toBe(true);
+    await route.abort();
+  }, { times: 1 });
   await page.getByRole('button', { name: 'Confirm pickup (450 g)' }).click();
-  await expect(page.getByRole('heading', { name: 'Handover confirmed' })).toBeVisible();
+  const retryConfirmation = page.getByRole('button', { name: 'Retry confirmation' });
+  await expect(retryConfirmation).toBeEnabled();
+  await expect(page.locator('#pickup-code-input')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Confirm pickup/ })).toHaveCount(0);
+  await retryConfirmation.click();
+  await expect(page.getByRole('heading', { name: 'Original receipt recovered' })).toBeVisible();
   await expectAccessible(page, 'pickup receipt');
 
   await expect(page.getByTestId('pickup-tally')).toHaveText('1 of 62 families served');
@@ -122,6 +164,8 @@ test('notice to pickup, using only the sample documents', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Already collected' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Confirm pickup/ })).toHaveCount(0);
   await expect(family.getByText('खाद्यान्न प्राप्त हो चुका है')).toBeVisible({ timeout: 15_000 });
+  await expect(family.getByText(code, { exact: true })).toHaveCount(0);
+  await expect(family.getByText('कहाँ', { exact: true })).toHaveCount(0);
   await familyContext.close();
 
   // 7. The approver cannot close early; the coordinator's report reconciles
@@ -139,6 +183,14 @@ test('notice to pickup, using only the sample documents', async ({ page }) => {
   expect(csv).toContain('"VI-03"');
   expect(csv).toContain('"COLLECTED"');
   expect(csv).not.toContain(code.replace(/\s+/g, ''));
+
+  const currentTime = Date.now();
+  await page.clock.setSystemTime(currentTime + 5 * 60 * 60_000);
+  await page.reload();
+  await expect(page.getByText(/pickup window has ended\. Use the campaign report/)).toBeVisible();
+  await expect(page.getByRole('link', { name: /^WhatsApp/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Print .* slips/ })).toHaveCount(0);
+  await page.clock.setSystemTime(currentTime);
 
   await page.goto('/staff/notifications');
   await page.getByRole('button', { name: 'SMS receipts' }).click();

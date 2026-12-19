@@ -59,6 +59,7 @@ test('anyone can open and hear the sample pass from the landing page', async ({ 
   const recording = page.waitForResponse(/sample-pass-hindi\.mp3/);
   await page.getByRole('button', { name: 'हिन्दी ऑडियो चलाएं' }).click();
   expect((await recording).headers()['content-type']).toContain('audio');
+  await expect.poll(() => page.locator('audio').evaluate(audio => (audio as HTMLAudioElement).currentTime)).toBeGreaterThan(0);
 });
 
 test('family pass handles missing and broken links in both languages at 360px', async ({ page }) => {

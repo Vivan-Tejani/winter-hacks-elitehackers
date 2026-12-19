@@ -10,7 +10,7 @@ import type {
 } from '@poshanpass/domain';
 import { apiFetch } from '../api/client.js';
 import { APPROVAL_LABELS, formatDateSpan } from '../lib/format.js';
-import { istInputToUtc, utcToIstInput } from '../lib/ist.js';
+import { demoPickupWindow, istInputToUtc, utcToIstInput } from '../lib/ist.js';
 import { uploadDocument } from '../lib/uploadDocument.js';
 import { useStaffAuth } from '../pages/StaffLayout.js';
 import styles from '../pages/StaffShell.module.css';
@@ -18,13 +18,7 @@ import { BandPicker } from './BandPicker.js';
 import { DateListInput } from './DateListInput.js';
 import { FilePicker } from './FilePicker.js';
 
-function defaultOpenWindowIso(): { startsAt: string; endsAt: string } {
-  const halfHour = 30 * 60_000;
-  const start = Math.floor(Date.now() / halfHour) * halfHour;
-  const startsAt = new Date(start).toISOString().replace(/\.\d{3}Z$/, 'Z');
-  const endsAt = new Date(start + 4 * 60 * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
-  return { startsAt, endsAt };
-}
+const SAMPLE_ORDER_REFERENCE = 'CHD/FCS/2026-27/112';
 
 /** Creates a new draft, or edits `existing` when given. */
 export function CampaignDraftForm({
@@ -51,9 +45,8 @@ export function CampaignDraftForm({
     snapshot?.approvedBands ?? ['BAL_VATIKA', 'PRIMARY', 'UPPER_PRIMARY'],
   );
   const [pickupSiteId, setPickupSiteId] = useState(existing?.pickupSite.siteId ?? '');
-  const [defaults] = useState(() => existing?.pickupWindow ?? defaultOpenWindowIso());
-  const [startsAt, setStartsAt] = useState(() => utcToIstInput(defaults.startsAt));
-  const [endsAt, setEndsAt] = useState(() => utcToIstInput(defaults.endsAt));
+  const [startsAt, setStartsAt] = useState(() => existing ? utcToIstInput(existing.pickupWindow.startsAt) : '');
+  const [endsAt, setEndsAt] = useState(() => existing ? utcToIstInput(existing.pickupWindow.endsAt) : '');
 
   // Separate approval upload state
   const [approvalFile, setApprovalFile] = useState<File | null>(null);
@@ -305,6 +298,14 @@ export function CampaignDraftForm({
               required
             />
           </div>
+          <p className={styles.hint}>Set the hours when staff will be at the pickup site.</p>
+          {approvals.some(order => order.approvalId === selectedApprovalId && order.orderReference === SAMPLE_ORDER_REFERENCE) && (
+            <button type="button" className={styles.linkButton} onClick={() => {
+              const window = demoPickupWindow(4);
+              setStartsAt(window.start);
+              setEndsAt(window.end);
+            }}>Use a demo window open now</button>
+          )}
         </form>
 
         <form className={styles.card} onSubmit={handleAttachApproval}>
@@ -343,7 +344,7 @@ export function CampaignDraftForm({
             onChange={setApprovalFile}
             onSample={() => {
               setApprovalIssuer('Office of the District Collector, Chandanpur');
-              setApprovalRef('CHD/FCS/2026-27/112');
+              setApprovalRef(SAMPLE_ORDER_REFERENCE);
             }}
           />
           <div className={styles.formGroup}>

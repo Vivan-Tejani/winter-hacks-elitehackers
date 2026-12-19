@@ -6,6 +6,7 @@ describe('display formatting', () => {
     expect(formatGrams(300)).toBe('300 g');
     expect(formatGrams(2550)).toBe('2.55 kg');
     expect(formatGrams(1000)).toBe('1 kg');
+    expect(formatGrams(1001)).toBe('1.001 kg');
     expect(formatGrams(300, 'hi')).toBe('300 ग्राम');
   });
 

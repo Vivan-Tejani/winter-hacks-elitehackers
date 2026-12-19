@@ -9,7 +9,7 @@ import type {
 
 export function formatGrams(grams: number, lang: 'en' | 'hi' = 'en'): string {
   return grams >= 1000
-    ? `${Number((grams / 1000).toFixed(2))} ${lang === 'hi' ? 'किलो' : 'kg'}`
+    ? `${grams / 1000} ${lang === 'hi' ? 'किलो' : 'kg'}`
     : `${grams} ${lang === 'hi' ? 'ग्राम' : 'g'}`;
 }
 

@@ -61,7 +61,7 @@ export function StaffPickupPage() {
   const [pending, setPending] = useState<PendingRedeem | null>(() => loadPendingRedeem(id));
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [justConfirmed, setJustConfirmed] = useState(false);
+  const [receiptState, setReceiptState] = useState<'new' | 'existing' | 'recovered'>('existing');
 
   useEffect(() => {
     if (session?.role !== 'OPERATOR') return;
@@ -103,7 +103,7 @@ export function StaffPickupPage() {
 
   const handleLookup = async (e: FormEvent) => {
     e.preventDefault();
-    if (!session) return;
+    if (!session || pending) return;
     setSubmitting(true);
     setError(null);
     setReceipt(null);
@@ -118,7 +118,7 @@ export function StaffPickupPage() {
       );
       setLookup(res);
       if (res.receipt) {
-        setJustConfirmed(false);
+        setReceiptState('existing');
         setReceipt(res.receipt);
       }
     } catch (err) {
@@ -149,7 +149,7 @@ export function StaffPickupPage() {
 
       window.sessionStorage.removeItem(PENDING_REDEEM_KEY);
       setPending(null);
-      setJustConfirmed(true);
+      setReceiptState(res.idempotentReplay ? 'recovered' : 'new');
       setReceipt(res.receipt);
       if (lookup) {
         setLookup({ ...lookup, status: 'COLLECTED', canRedeem: false, receipt: res.receipt });
@@ -172,6 +172,7 @@ export function StaffPickupPage() {
   };
 
   const handleConfirm = async () => {
+    if (pending || submitting) return;
     const idempotencyKey = window.crypto.randomUUID();
     await executeRedeem({
       campaignId: id,
@@ -197,7 +198,7 @@ export function StaffPickupPage() {
         <h1 id="pickup-station-heading">Pickup station</h1>
         {campaign && (
           <p className={styles.muted}>
-            {campaign.pickupSite.label}, open until {formatIst(campaign.pickupWindow.endsAt)}
+            {campaign.pickupSite.label} · Closes {formatIst(campaign.pickupWindow.endsAt)}
           </p>
         )}
       </div>
@@ -212,7 +213,7 @@ export function StaffPickupPage() {
               {formatGrams(
                 (campaign.snapshot?.totalPlannedGrainGrams ?? 0) - campaign.collectedGrainGrams,
               )}{' '}
-              left
+              uncollected
             </span>
           </p>
           <div className={`${styles.bar} ${styles.barOnPage}`} aria-hidden="true">
@@ -225,7 +226,7 @@ export function StaffPickupPage() {
         </div>
       )}
 
-      {!receipt && (
+      {!receipt && !pending && (
         <form className={styles.card} onSubmit={handleLookup}>
           <div className={styles.formGroup}>
             <label htmlFor="pickup-code-input" className={styles.label}>
@@ -237,6 +238,7 @@ export function StaffPickupPage() {
               className={`${styles.input} ${styles.codeInput}`}
               inputMode="numeric"
               autoComplete="off"
+              disabled={submitting}
               placeholder="0000 000 000"
               value={codeInput}
               onChange={(e) => {
@@ -251,7 +253,7 @@ export function StaffPickupPage() {
             className={`${lookup ? styles.buttonSecondary : styles.buttonPrimary} ${styles.wide}`}
             disabled={!session || submitting}
           >
-            Check code
+            {submitting ? 'Checking code…' : 'Check code'}
           </button>
         </form>
       )}
@@ -262,15 +264,17 @@ export function StaffPickupPage() {
         </div>
       )}
 
-      {pending && !receipt && !submitting && (
+      {pending && !receipt && (
         <div className={`${styles.warnBox} ${styles.cardStack}`} role="status">
           <p>
-            The last handover is not confirmed yet. Retry before helping the next family. It cannot be
-            counted twice.
+            {submitting
+              ? 'Confirming this pickup…'
+              : 'The result could not be confirmed. Check the original receipt before handing over grain or serving the next family.'}
           </p>
           <button
             type="button"
             className={styles.buttonSecondary}
+            disabled={submitting}
             onClick={() => executeRedeem(pending)}
           >
             Retry confirmation
@@ -281,17 +285,20 @@ export function StaffPickupPage() {
       <div aria-live="polite">
         {receipt && (
           <div
-            className={`${styles.card} ${styles.cardStack} ${styles.handover} ${justConfirmed ? styles.receipt : ''}`}
+            className={`${styles.card} ${styles.cardStack} ${styles.handover} ${receiptState !== 'existing' ? styles.receipt : ''}`}
           >
-            <h2>{justConfirmed ? 'Handover confirmed' : 'Already collected'}</h2>
+            <h2>{receiptState === 'new' ? 'Handover confirmed' : receiptState === 'recovered' ? 'Original receipt recovered' : 'Already collected'}</h2>
             <p className={styles.quantity}>{formatGrams(receipt.grainGrams)}</p>
             <p>
               Receipt {receipt.receiptId}
               <br />
               {formatIst(receipt.collectedAt)}
             </p>
-            {!justConfirmed && (
+            {receiptState === 'existing' && (
               <p className={styles.errorBox}>Do not hand over food again for this code.</p>
+            )}
+            {receiptState === 'recovered' && (
+              <p className={styles.warnBox}>Check whether the grain was already handed over. Never hand it over twice.</p>
             )}
             <button type="button" className={styles.buttonPrimary} onClick={startNext}>
               Next family
@@ -299,9 +306,9 @@ export function StaffPickupPage() {
           </div>
         )}
 
-        {lookup && !receipt && (
+        {lookup && !receipt && !pending && (
           <div className={`${styles.card} ${styles.cardStack} ${styles.handover}`}>
-            <p className={styles.muted}>{lookup.canRedeem ? 'Hand over' : 'Approved amount'}</p>
+            <p className={styles.muted}>{lookup.canRedeem ? 'Ready to confirm' : 'Approved amount'}</p>
             <p className={styles.quantity}>{formatGrams(lookup.grainGrams)}</p>
             <p>
               {lookup.studentRef}, {formatClass(lookup.grade)}

@@ -11,6 +11,15 @@ export function istInputToUtc(value: string): string {
   return new Date(`${value.slice(0, 16)}:00+05:30`).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
+/** Opens immediately so a walkthrough using sample documents can demonstrate collection. */
+export function demoPickupWindow(hours: number) {
+  const now = Date.now();
+  return {
+    start: utcToIstInput(new Date(now).toISOString()),
+    end: utcToIstInput(new Date(now + hours * 60 * 60_000).toISOString()),
+  };
+}
+
 /** November to February, when fog and cold waves hit the northern plains. */
 export function isWinter(utcIso: string): boolean {
   return ['11', '12', '01', '02'].includes(utcToIstInput(utcIso).slice(5, 7));

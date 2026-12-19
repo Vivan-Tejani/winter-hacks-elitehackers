@@ -138,6 +138,8 @@ SMS jobs have a 30-day DynamoDB cleanup TTL. Contact records remain until remove
 
 On a campaign, the school coordinator can record a verified grain delivery against the pickup site. Use a distinct delivery reference for each shipment. Available stock is reserved when a campaign publishes or a recovery is approved. Insufficient unreserved stock blocks issuance without changing any approved quantities. Collection consumes the reservation. Closing or cancelling a campaign releases its uncollected allocation, and an approver can release an expired recovery reservation. Original collection counts stay separate from recoveries.
 
+Set the staffed pickup hours in IST when planning a campaign. After attaching the sample district order, choose **Use a demo window open now** to run a walkthrough without waiting for the pickup to open.
+
 ### Seed the recovery demo on AWS
 
 The standard seed adds the synthetic school, staff, roster, and opening stock. To include the two closed demo campaigns with missed pickups, run this against a PoshanPass dev or demo stack using its CloudFormation outputs and three distinct Cognito user subs:
@@ -167,7 +169,7 @@ The SAM parameters `ReminderSchools` (comma-separated IDs, default `school-demo-
 
 ### Try a separate recovery handover
 
-1. As Coordinator, complete a review for BV-02. Under **Reviewed**, expand the student and request recovery for the 500 g missed window. Use the synthetic recovery order or upload a separate supporting document. Set the proposed hours in IST. The demo defaults to the current minute through one hour later.
+1. As Coordinator, complete a review for BV-02. Under **Reviewed**, expand the student and request recovery for the 500 g missed window. Use the synthetic recovery order or upload a separate supporting document. Set the proposed hours in IST, or choose **Use a demo window open now** with the sample order.
 2. Open **View recoveries**. Sign out and sign in as Approver, preview the order and check its scope, location, quantities and dates. Decline with a reason or confirm verification and approve. This is human verification in a synthetic prototype. A file upload alone does not authorise distribution.
 3. Switch back to Coordinator and choose **Prepare family pass** and **Open family pass**. Treat the signed link as private. It uses the existing bilingual and audio flow. Keep the pass open for the demo.
 4. As Operator, match the recovery reference at the assigned site. Check the code and student reference. Confirm only when the family is present and the grain is ready. Wait for a new receipt before releasing grain. If the connection fails, retry confirmation using the same form. Never repeat the physical handover for a replayed receipt.

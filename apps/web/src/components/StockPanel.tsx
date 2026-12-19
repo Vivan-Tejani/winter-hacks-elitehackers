@@ -18,21 +18,33 @@ export function StockPanel({ token, siteId, canRecord, requiredGrams, refresh, c
   children?: ReactNode;
 }) {
   const [balance, setBalance] = useState<Balance | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [grams, setGrams] = useState('');
   const [reference, setReference] = useState('');
+  const loadController = useRef<AbortController | null>(null);
   const request = useRef<{ requestId: string; grams: number; reference: string } | null>(null);
 
   useEffect(() => {
-    let active = true;
-    void apiFetch<{ balance: Balance }>(`/v1/stock?siteId=${encodeURIComponent(siteId)}`, { token })
-      .then(result => { if (active) setBalance(result.balance); })
-      .catch(() => { if (active) setError('Stock totals could not be loaded.'); });
-    return () => { active = false; };
-  }, [token, siteId, refresh]);
+    const controller = new AbortController();
+    loadController.current = controller;
+    setLoadFailed(false);
+    void apiFetch<{ balance: Balance }>(`/v1/stock?siteId=${encodeURIComponent(siteId)}`, {
+      token,
+      signal: controller.signal,
+    })
+      .then(result => { if (!controller.signal.aborted) setBalance(result.balance); })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setBalance(null);
+        setLoadFailed(true);
+      });
+    return () => controller.abort();
+  }, [token, siteId, refresh, loadAttempt]);
 
   const shortfall = balance && requiredGrams !== undefined
     ? Math.max(0, requiredGrams - balance.availableGrams)
@@ -41,6 +53,14 @@ export function StockPanel({ token, siteId, canRecord, requiredGrams, refresh, c
   return (
     <section className={`${styles.card} ${styles.cardStack}`} aria-label="Foodgrain stock">
       <h2>Foodgrain stock</h2>
+      {loadFailed ? (
+        <>
+          <p role="alert" className={styles.errorBox}>Stock totals could not be loaded.</p>
+          <button type="button" className={styles.buttonSecondary} onClick={() => setLoadAttempt(count => count + 1)}>
+            Retry stock totals
+          </button>
+        </>
+      ) : !balance && <p className={styles.muted}>Loading stock totals…</p>}
       {balance && (
         <dl className={styles.stockMetrics}>
           {requiredGrams !== undefined && <div><dt>Required</dt><dd>{formatGrams(requiredGrams)}</dd></div>}
@@ -77,7 +97,9 @@ export function StockPanel({ token, siteId, canRecord, requiredGrams, refresh, c
             const result = await apiFetch<{ balance: Balance }>('/v1/stock', {
               method: 'POST', token, body: { siteId, ...request.current },
             });
+            loadController.current?.abort();
             setBalance(result.balance);
+            setLoadFailed(false);
             setAdding(false);
             setGrams('');
             setReference('');
@@ -91,12 +113,12 @@ export function StockPanel({ token, siteId, canRecord, requiredGrams, refresh, c
           }
         }}>
           <p>Record grain that has arrived at this site. Use the delivery note as the reference.</p>
-          <label>Grain received (grams)
-            <input type="number" min={1} max={10000000} step={1} required value={grams}
+          <label className={styles.formGroup}>Grain received (grams)
+            <input className={styles.input} type="number" min={1} max={10000000} step={1} required value={grams}
               disabled={busy || !!request.current} onChange={event => setGrams(event.target.value)} />
           </label>
-          <label>Delivery reference
-            <input required minLength={3} maxLength={100} value={reference}
+          <label className={styles.formGroup}>Delivery reference
+            <input className={styles.input} required minLength={3} maxLength={100} value={reference}
               disabled={busy || !!request.current} onChange={event => setReference(event.target.value)} />
           </label>
           <div className={styles.nav}>

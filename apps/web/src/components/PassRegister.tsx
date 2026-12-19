@@ -27,9 +27,11 @@ function whatsAppUrl(item: DeliveryPreviewItem): string {
 export function PassRegister({
   campaign,
   passes,
+  windowEnded,
 }: {
   campaign: Campaign;
   passes: DeliveryPreviewItem[];
+  windowEnded: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<'ALL' | 'WAITING' | 'COLLECTED'>('ALL');
@@ -41,11 +43,11 @@ export function PassRegister({
     if (status !== 'ALL' && collected !== (status === 'COLLECTED')) return false;
     return (
       pass.studentRef.toLowerCase().includes(needle) ||
-      pass.groupedCode.replace(/\s+/g, '').includes(needle)
+      (!windowEnded && !collected && pass.groupedCode.replace(/\s+/g, '').includes(needle))
     );
   });
   const rows = showAll ? matches : matches.slice(0, FIRST_ROWS);
-  const waiting = passes.filter((pass) => pass.state !== 'COLLECTED');
+  const printable = windowEnded ? [] : passes.filter((pass) => pass.state !== 'COLLECTED');
 
   return (
     <section className={`${styles.card} ${styles.stack}`} aria-labelledby="passes-heading">
@@ -53,23 +55,25 @@ export function PassRegister({
         <div>
           <h2 id="passes-heading">Family passes ({passes.length})</h2>
           <p className={styles.muted}>
-            Send each pass on WhatsApp, or print slips for families without a phone.
+            {windowEnded
+              ? 'The pickup window has ended. Use the campaign report to reconcile uncollected passes.'
+              : 'Share each pass privately on WhatsApp, or print slips for families without a phone.'}
           </p>
         </div>
-        <button
+        {!windowEnded && <button
           type="button"
           className={styles.buttonSecondary}
-          disabled={waiting.length === 0}
+          disabled={printable.length === 0}
           onClick={() => window.print()}
         >
-          Print {waiting.length} slips
-        </button>
+          Print {printable.length} slips
+        </button>}
       </div>
 
       <div className={styles.filterRow}>
         <div>
           <label htmlFor="pass-search" className={styles.label}>
-            Find a student or code
+                {windowEnded ? 'Find a student' : 'Find a student or code'}
           </label>
           <input
             id="pass-search"
@@ -107,7 +111,7 @@ export function PassRegister({
                 <strong>{pass.studentRef}</strong>
                 <span className={styles.hint}>{formatClass(pass.grade)}</span>
               </div>
-              <code>{pass.groupedCode}</code>
+              {windowEnded || pass.state === 'COLLECTED' ? <span /> : <code>{pass.groupedCode}</code>}
               <span>{formatGrams(pass.grainGrams)}</span>
               <span>
                 <span
@@ -117,7 +121,7 @@ export function PassRegister({
                 </span>
               </span>
               <span className={styles.registerActions}>
-                {pass.state !== 'COLLECTED' && (
+                {!windowEnded && pass.state !== 'COLLECTED' && (
                   <a href={whatsAppUrl(pass)} target="_blank" rel="noopener noreferrer">
                     WhatsApp<span className="sr-only"> the pass for {pass.studentRef}</span>
                   </a>
@@ -143,9 +147,9 @@ export function PassRegister({
       )}
 
       {/* Outside the app root, so printing shows only the slips. */}
-      {createPortal(
+      {printable.length > 0 && createPortal(
         <div className="print-slips" aria-hidden="true">
-          {waiting.map((pass) => (
+          {printable.map((pass) => (
             <div key={pass.studentRef} className="print-slip">
               <p>
                 <b>{pass.studentRef}</b> {formatClass(pass.grade)}
@@ -158,6 +162,8 @@ export function PassRegister({
                 {formatPickupWindow(campaign.pickupWindow, 'hi')}
                 <br />
                 {campaign.pickupSite.labelHi ?? campaign.pickupSite.label}
+                <br />
+                {campaign.pickupSite.instructionsHi ?? campaign.pickupSite.instructions}
               </p>
               <p>
                 {formatPickupWindow(campaign.pickupWindow, 'en')}

@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { formatPickupWindow } from '@poshanpass/domain/pickupWindow';
 import { Logo } from '../components/Logo.js';
 import { Icon } from '../components/Icon.js';
 import { Fog } from '../components/Fog.js';
@@ -14,22 +15,22 @@ import staffStyles from './StaffShell.module.css';
 const FLOW = [
   [
     'Upload',
-    'The school uploads its closure notice. The app reads it in English or Hindi.',
+    'The school uploads the closure notice and checks the dates and classes suggested by the reader.',
     'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6',
   ],
   [
     'Approve',
-    'A district officer checks a separate approval order and signs off the plan.',
+    'A district officer checks the separate distribution order and approves the quantities.',
     'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2.2 2.2L15.5 10',
   ],
   [
     'Share',
-    'Each family gets a pass with the amount, place, time and a code, read aloud in Hindi.',
+    'Once stock is verified, the school shares a bilingual pass with pickup details and Hindi audio.',
     'M8 2.5h8a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM9.5 8h5M9.5 11.5h5M11 18h2',
   ],
   [
     'Collect',
-    'The counter confirms each handover once. The school sees every gram accounted for.',
+    'The counter checks a one-time code. The school can reconcile what was handed out and follow up on missed pickups.',
     'M8 4h8l-2 4c4 2 5 6 5 9 0 3-2 4-4 4H9c-2 0-4-1-4-4 0-3 1-7 5-9zM10 8h4M12 18v-5M12 15l-2.5-1.5M12 15l2.5-1.5',
   ],
 ] as const;
@@ -68,9 +69,9 @@ export function HomePage() {
                   </em>
                 </h1>
                 <p className={styles.lead}>
-                  When winter shuts a school, children miss the meal they count on. PoshanPass turns
-                  an approved food distribution into a pickup pass every family can read, hear and
-                  use.
+                  When a winter closure interrupts school meals, PoshanPass helps staff organise
+                  approved foodgrain pickups. Families get a pass in English and Hindi with pickup
+                  details, a one-time code and Hindi audio.
                 </p>
                 <div className={styles.actions}>
                   <Link to="/pass/sample" className={staffStyles.buttonPrimary}>
@@ -82,7 +83,7 @@ export function HomePage() {
                 </div>
               </div>
               <div className={styles.sample}>
-                <p>What a family sees</p>
+                <p>Sample family pass</p>
                 <PassTicket
                   copy={FAMILY_PASS_COPY.hi}
                   lang="hi"
@@ -92,7 +93,7 @@ export function HomePage() {
                   code={SAMPLE_PASS.pickupCode}
                   place={SAMPLE_PASS.pickupSite.labelHi}
                   instructions="कृपया थैला साथ लाएं।"
-                  hours="18 दिसंबर, शाम 5 से रात 9 बजे तक"
+                  hours={formatPickupWindow(SAMPLE_PASS.pickupWindow, 'hi')}
                 />
               </div>
             </div>

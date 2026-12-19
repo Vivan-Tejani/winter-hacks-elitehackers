@@ -5,7 +5,7 @@ import type { Alert, Inbox, RecoveryView } from '@poshanpass/domain';
 import { apiFetch } from '../api/client.js';
 import { useFollowUpRead } from '../api/followUps.js';
 import type { StaffSession } from '../auth/staffAuth.js';
-import { formatIst } from '../lib/ist.js';
+import { formatCalendarDate, formatIst } from '../lib/ist.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import { useStaffAuth } from './StaffLayout.js';
 import styles from './StaffShell.module.css';
@@ -143,7 +143,7 @@ function Notifications({ session }: { session: StaffSession }) {
       ) : (
         <>
           <div className={styles.card}>
-            <dl className={styles.facts}>
+            <dl className={ui.reminderMetrics}>
               <div>
                 <dt>Open reviews</dt>
                 <dd className={styles.big}>{sum('open')}</dd>
@@ -178,14 +178,14 @@ function Notifications({ session }: { session: StaffSession }) {
                 </button>
               )}
             </div>
-            <p className={styles.muted}>
-              Daily check at 8 am IST. Escalated after {data.escalationDays} overdue days and urgent
-              after {data.urgentDays}. Urgent cases count toward escalations.
-            </p>
-            <p className={styles.hint}>
-              Unstarted reviews are due on the day the missed campaign closes. A scheduled check
-              records reminders for that day.
-            </p>
+            <details className={ui.priorityHelp}>
+              <summary>How priorities are set</summary>
+              <p className={styles.muted}>
+                Active reminders update when you open or refresh this page. A new review is due
+                when the campaign closes. Cases escalate after {data.escalationDays} overdue days
+                and become urgent after {data.urgentDays}. Urgent cases count toward escalations.
+              </p>
+            </details>
             {coordinator ? (
               <div className={ui.rows}>
                 {!alerts?.length && (
@@ -242,12 +242,10 @@ function Reminder({ alert, past }: { alert: Alert; past: boolean }) {
         <p className={styles.muted}>
           {past
             ? formatIst(alert.at)
-            : alert.daysLate
-              ? alert.daysLate + ' ' + (alert.daysLate === 1 ? 'day' : 'days') + ' overdue'
-              : 'Check the pickup history'}
+            : 'Review due ' + formatCalendarDate(alert.dueDate)}
         </p>
         <details className={styles.hint}>
-          <summary>Message preview · simulated</summary>
+          <summary>Preview staff reminder</summary>
           <p>
             PoshanPass · Please check the follow-up for {alert.studentRef}. {labels[alert.kind]}.
             Open the school dashboard for details.

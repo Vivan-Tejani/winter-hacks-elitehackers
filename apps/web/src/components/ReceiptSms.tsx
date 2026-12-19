@@ -77,8 +77,8 @@ export function ReceiptSms({ token }: { token: string }) {
       ) : (
         <>
           <p className={styles.muted}>{data.mode === 'simulate'
-            ? 'Local simulation · No SMS leaves this device. Use test numbers only.'
-            : 'Guardians with a saved number receive one SMS after each pickup.'}</p>
+            ? 'Demo messages stay in this workspace. Use test numbers only.'
+            : 'One receipt is queued per pickup for an opted-in guardian. Check its delivery status below.'}</p>
           {notice && <p role="status" className={styles.successBox}>{notice}</p>}
           {editing && (student ? (
             <div className={styles.stack}>
@@ -96,20 +96,20 @@ export function ReceiptSms({ token }: { token: string }) {
           <div className={ui.rows} aria-live="polite">
             {!data.messages.length && <p>New pickup and recovery receipts will appear here.</p>}
             {data.messages.map(m => (
-              <div key={m.id} className={styles.pastRow}>
-                <div className={ui.receipt}>
+              <article key={m.id} className={ui.smsRow}>
+                <div className={styles.pageHead}>
                   <h3>{m.studentRef} · {m.source === 'recovery' ? 'Recovery' : 'Pickup'}</h3>
-                  <p className={styles.muted}>{formatIst(m.collectedAt)}{m.masked && ' · ' + m.masked}</p>
-                  {m.reason && <p>{reasons[m.reason]}</p>}
-                  {m.body && <details>
-                    <summary>View SMS · {m.language === 'hi' ? 'Hindi' : 'English'}</summary>
-                    <p lang={m.language}>{m.body}</p>
-                  </details>}
+                  <span className={styles.pill + ' ' + (m.status === 'delivered' ? styles.toneOk
+                    : m.status === 'failed' ? styles.toneDanger : m.status === 'skipped' || m.status === 'unknown'
+                      ? styles.toneWarn : styles.toneInfo)}>{labels[m.status]}</span>
                 </div>
-                <span className={styles.pill + ' ' + (m.status === 'delivered' ? styles.toneOk
-                  : m.status === 'failed' ? styles.toneDanger : m.status === 'skipped' || m.status === 'unknown'
-                    ? styles.toneWarn : styles.toneInfo)}>{labels[m.status]}</span>
-              </div>
+                <p className={styles.muted}>{formatIst(m.collectedAt)}{m.masked && ' · ' + m.masked}</p>
+                {m.reason && <p>{reasons[m.reason]}</p>}
+                {m.body && <details>
+                  <summary>View SMS · {m.language === 'hi' ? 'Hindi' : 'English'}</summary>
+                  <p lang={m.language}>{m.body}</p>
+                </details>}
+              </article>
             ))}
           </div>
         </>

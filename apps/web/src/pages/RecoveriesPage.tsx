@@ -8,7 +8,7 @@ import { useFollowUpRead } from '../api/followUps.js';
 import { DocumentPreview } from '../components/DocumentPreview.js';
 import { FilePicker } from '../components/FilePicker.js';
 import { formatGrams, formatSchoolDates } from '../lib/format.js';
-import { formatIst, utcToIstInput, istInputToUtc } from '../lib/ist.js';
+import { demoPickupWindow, formatIst, istInputToUtc } from '../lib/ist.js';
 import { uploadDocument } from '../lib/uploadDocument.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import { useStaffAuth } from './StaffLayout.js';
@@ -166,8 +166,8 @@ function RequestForm({
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [reference, setReference] = useState('');
-  const [start, setStart] = useState(() => utcToIstInput(new Date().toISOString()));
-  const [end, setEnd] = useState(() => utcToIstInput(new Date(Date.now() + 3600000).toISOString()));
+  const [start, setStart] = useState('');
+  const [end, setEnd] = useState('');
   const { busy, error, save } = useSave();
   return (
     <form
@@ -239,6 +239,13 @@ function RequestForm({
         Pickup stays at the original site. Confirm the order covers these hours and the original
         allocation.
       </p>
+      {file?.name === 'sample-recovery-order.pdf' && (
+        <button type="button" className={styles.linkButton} onClick={() => {
+          const window = demoPickupWindow(1);
+          setStart(window.start);
+          setEnd(window.end);
+        }}>Use a demo window open now</button>
+      )}
       {error && (
         <p className={styles.errorBox} role="alert">
           {error}
@@ -503,16 +510,21 @@ function RecoveryCard({
         </>
       )}
       {role === 'COORDINATOR' && row.status === 'APPROVED' && (
-        <div className={styles.nav}>
+        <div className={styles.cardStack}>
           {link ? (
-            <a
-              className={styles.buttonPrimary}
-              href={link}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Open family pass
-            </a>
+            <div className={styles.nav}>
+              <a className={styles.buttonSecondary} href={link} target="_blank" rel="noopener noreferrer">
+                Open family pass
+              </a>
+              <a
+                className={styles.buttonPrimary}
+                href={`https://wa.me/?text=${encodeURIComponent(`पोषणपास · राशन पिकअप पास\n${new URL(link, window.location.origin).href}`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Share on WhatsApp
+              </a>
+            </div>
           ) : (
             <button
               disabled={busy}
@@ -527,7 +539,7 @@ function RecoveryCard({
               Prepare family pass
             </button>
           )}
-          <span className={styles.hint}>Private demo link · No message sent</span>
+          {link && <p className={styles.hint}>WhatsApp opens a draft. Send the private pass only to the family.</p>}
         </div>
       )}
       {role === 'OPERATOR' && row.status === 'APPROVED' && (

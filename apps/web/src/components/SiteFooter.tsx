@@ -13,8 +13,8 @@ export function SiteFooter() {
   return (
     <footer className={styles.footer}>
       <p>
-        Chandanpur, its school and every record here are made up.
-        {getAuthMode() === 'local-demo' && ' This copy uses local stand-ins for AWS.'}
+        PoshanPass demo · Chandanpur and its distribution records are fictional.
+        {getAuthMode() === 'local-demo' && ' Running locally with simulated services.'}
       </p>
       <button type="button" className={styles.motionToggle} onClick={toggle}>
         {still ? 'Play motion' : 'Pause motion'}

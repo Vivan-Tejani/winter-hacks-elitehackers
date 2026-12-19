@@ -506,7 +506,9 @@ export function StaffCampaignDetailPage() {
             </SourceCard>
           </div>
 
-          {previews.length > 0 && <PassRegister campaign={campaign} passes={previews} />}
+          {previews.length > 0 && (
+            <PassRegister campaign={campaign} passes={previews} windowEnded={windowEnded} />
+          )}
 
           {audit.length > 0 && (
             <section className={styles.card} aria-labelledby="history-heading">

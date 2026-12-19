@@ -262,6 +262,7 @@ test('from a reminder to district approval and one verified recovery handover', 
   await button('Request recovery').click();
   await button('Use the sample recovery order').click();
   await expect(page.getByLabel('Order reference')).toHaveValue('DEMO-R-01');
+  await button('Use a demo window open now').click();
   await page.setViewportSize({ width: 320, height: 740 });
   await expectAccessible(page, 'recovery request');
   expect(
@@ -292,6 +293,9 @@ test('from a reminder to district approval and one verified recovery handover', 
   await switchRole('Coordinator');
   await button('Prepare family pass').click();
   const href = await page.getByRole('link', { name: 'Open family pass' }).getAttribute('href');
+  const share = new URL((await page.getByRole('link', { name: 'Share on WhatsApp' }).getAttribute('href'))!);
+  expect(share.hostname).toBe('wa.me');
+  expect(share.searchParams.get('text')).toContain(new URL(href!, page.url()).href);
   const family = await context.newPage();
   await family.goto(href!);
   await expect(family.getByText(/Recovery pickup ·/)).toBeVisible();

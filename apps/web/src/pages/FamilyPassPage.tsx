@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import type { FamilyPassStatus, PickupSite, PickupWindow } from '@poshanpass/domain';
 import { formatPickupWindow } from '@poshanpass/domain/pickupWindow';
 import { getAuthMode } from '../auth/staffAuth.js';
-import { apiFetch, getApiOrigin } from '../api/client.js';
+import { ApiClientError, apiFetch, getApiOrigin } from '../api/client.js';
 import { FAMILY_PASS_COPY, type SupportedLanguage } from '../i18n/copy.js';
 import { Logo } from '../components/Logo.js';
 import { Icon } from '../components/Icon.js';
@@ -43,18 +43,19 @@ interface FamilyAudioResponse {
 const REFRESH_MS = 10_000;
 
 export function FamilyPassPage({ sample = false }: { sample?: boolean }) {
-  usePageTitle(sample ? 'Sample food pickup pass' : 'Food pickup pass');
   const { hash } = useLocation();
+  const token = !sample && hash.startsWith('#') ? hash.slice(1) : '';
+  return <FamilyPassContent key={token} sample={sample} token={token} />;
+}
+
+function FamilyPassContent({ sample, token }: { sample: boolean; token: string }) {
+  usePageTitle(sample ? 'Sample food pickup pass' : 'Food pickup pass');
   const [lang, setLang] = useState<SupportedLanguage>('en');
   const [passData, setPassData] = useState<FamilyPassResponse | null>(sample ? SAMPLE_PASS : null);
-  const [loadingPass, setLoadingPass] = useState(false);
-
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [audioLoading, setAudioLoading] = useState(false);
-  const [audioFailed, setAudioFailed] = useState(false);
+  const [loadState, setLoadState] = useState<'loading' | 'settled' | 'failed'>(token ? 'loading' : 'settled');
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   const copy = FAMILY_PASS_COPY[lang];
-  const token = !sample && hash.startsWith('#') && hash.length > 1 ? hash.slice(1) : '';
 
   useEffect(() => {
     let meta = document.querySelector<HTMLMetaElement>('meta[name="referrer"]');
@@ -67,86 +68,27 @@ export function FamilyPassPage({ sample = false }: { sample?: boolean }) {
   }, []);
 
   useEffect(() => {
-    setAudioUrl(null);
-    setAudioFailed(false);
-
-    if (sample) return;
-    if (!token) {
-      setPassData(null);
-      return;
-    }
-
-    let cancelled = false;
-    setLoadingPass(true);
-
-    (async () => {
-      try {
-        const res = await apiFetch<FamilyPassResponse>('/v1/family/pass', {
-          method: 'POST',
-          body: { token },
-        });
-        if (!cancelled) {
-          setPassData(res);
-        }
-      } catch {
-        if (!cancelled) {
-          setPassData(null);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoadingPass(false);
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [token, sample]);
-
-  // The local copy has no Polly, so the browser's own Hindi voice reads the message instead.
-  const handleAudioError = () => {
-    const voice =
-      getAuthMode() === 'local-demo'
-        ? window.speechSynthesis?.getVoices().find((v) => v.lang.replace('_', '-') === 'hi-IN')
-        : undefined;
-    if (!voice || !passData) {
-      setAudioFailed(true);
-      return;
-    }
-    const speech = new SpeechSynthesisUtterance(passData.hindiText);
-    speech.voice = voice;
-    speech.lang = voice.lang;
-    speech.rate = 0.9;
-    speech.onend = () => setAudioUrl(null);
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(speech);
-  };
-
-  const handleLoadAudio = async () => {
-    if (sample) {
-      setAudioFailed(false);
-      setAudioUrl(SAMPLE_PASS_AUDIO);
-      return;
-    }
     if (!token) return;
-    setAudioLoading(true);
-    setAudioFailed(false);
-    try {
-      const res = await apiFetch<FamilyAudioResponse>('/v1/family/audio', {
-        method: 'POST',
-        body: { token },
-      });
-      const resolvedUrl = res.audioUrl.startsWith('/')
-        ? `${getApiOrigin()}${res.audioUrl}`
-        : res.audioUrl;
-      setAudioUrl(resolvedUrl);
-    } catch {
-      setAudioFailed(true);
-    } finally {
-      setAudioLoading(false);
-    }
-  };
+    const controller = new AbortController();
+    setLoadState('loading');
+
+    void apiFetch<FamilyPassResponse>('/v1/family/pass', {
+      method: 'POST',
+      body: { token },
+      signal: controller.signal,
+    }).then((res) => {
+      if (controller.signal.aborted) return;
+      setPassData(res);
+      setLoadState('settled');
+    }).catch((err: unknown) => {
+      if (controller.signal.aborted) return;
+      const invalidLink = err instanceof ApiClientError &&
+        (err.code === 'PASS_UNAVAILABLE' || err.code === 'VALIDATION_ERROR');
+      setLoadState(invalidLink ? 'settled' : 'failed');
+    });
+
+    return () => controller.abort();
+  }, [token, loadAttempt]);
 
   // A waiting pass turns to "Collected" by itself once the counter confirms it.
   const isWaiting = passData?.status === 'OPEN' || passData?.status === 'UPCOMING';
@@ -208,8 +150,15 @@ export function FamilyPassPage({ sample = false }: { sample?: boolean }) {
 
         {!passData ? (
           <section className={styles.card} lang={lang} aria-live="polite">
-            {loadingPass ? (
+            {loadState === 'loading' ? (
               <p>{copy.loadingPass}</p>
+            ) : loadState === 'failed' ? (
+              <>
+                <p>{copy.loadFailed}</p>
+                <button type="button" className={styles.audioButton} onClick={() => setLoadAttempt(n => n + 1)}>
+                  {copy.retryPass}
+                </button>
+              </>
             ) : (
               <>
                 <span className={`${styles.statusPill} ${styles.ended}`}>
@@ -222,40 +171,11 @@ export function FamilyPassPage({ sample = false }: { sample?: boolean }) {
         ) : (
           <>
             {passData.recoveryRef && (
-              <strong lang={lang}>
+              <p className={styles.recoveryRef} lang={lang}>
                 {lang === 'hi' ? 'छूटा हुआ राशन · विशेष वितरण' : 'Recovery pickup'} ·{' '}
                 {passData.recoveryRef}
-              </strong>
+              </p>
             )}
-            <section className={styles.card} aria-labelledby="audio-heading" lang={lang}>
-              <h2 id="audio-heading">{copy.audioHeading}</h2>
-              {audioUrl && <audio controls autoPlay src={audioUrl} onError={handleAudioError} />}
-              {audioFailed && (
-                <div className={styles.notice} role="status">
-                  {copy.audioErrorNotice}
-                </div>
-              )}
-              {(!audioUrl || audioFailed) && (
-                <button
-                  type="button"
-                  onClick={handleLoadAudio}
-                  disabled={audioLoading}
-                  className={styles.audioButton}
-                >
-                  <Icon name="sound" />
-                  {audioLoading
-                    ? copy.loadingAudio
-                    : audioFailed
-                      ? copy.retryAudioButton
-                      : copy.playAudioButton}
-                </button>
-              )}
-              <details>
-                <summary>{lang === 'hi' ? 'पूरे निर्देश पढ़ें' : 'Read full instructions'}</summary>
-                <p>{lang === 'hi' ? passData.hindiText : passData.englishText}</p>
-              </details>
-            </section>
-
             <PassTicket
               copy={copy}
               lang={lang}
@@ -274,11 +194,121 @@ export function FamilyPassPage({ sample = false }: { sample?: boolean }) {
               }
               hours={formatPickupWindow(passData.pickupWindow, lang)}
               receiptId={passData.receipt?.receiptId}
+              collectedAt={passData.receipt && new Intl.DateTimeFormat(lang === 'hi' ? 'hi-IN' : 'en-IN', {
+                timeZone: passData.pickupWindow.timezone,
+                dateStyle: 'long',
+                timeStyle: 'short',
+              }).format(new Date(passData.receipt.collectedAt))}
+              closedMessage={lang === 'hi' ? passData.hindiText : passData.englishText}
               showWinterNote={isWaiting && isWinter(passData.pickupWindow.startsAt)}
-            />
+            >
+              <PassAudio key={passData.status} lang={lang} sample={sample} token={token} passData={passData} />
+            </PassTicket>
           </>
         )}
       </main>
     </div>
+  );
+}
+
+function PassAudio({ lang, sample, token, passData }: {
+  lang: SupportedLanguage;
+  sample: boolean;
+  token: string;
+  passData: FamilyPassResponse;
+}) {
+  const copy = FAMILY_PASS_COPY[lang];
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [audioLoading, setAudioLoading] = useState(false);
+  const [audioFailed, setAudioFailed] = useState(false);
+  const activeRequest = useRef<AbortController | null>(null);
+  const speaking = useRef(false);
+
+  useEffect(() => () => {
+    activeRequest.current?.abort();
+    if (speaking.current) window.speechSynthesis.cancel();
+  }, []);
+
+  // The local copy has no Polly, so the browser's own Hindi voice reads the message instead.
+  const handleAudioError = () => {
+    setAudioUrl(null);
+    const voice =
+      getAuthMode() === 'local-demo'
+        ? window.speechSynthesis?.getVoices().find((v) => v.lang.replace('_', '-') === 'hi-IN')
+        : undefined;
+    if (!voice) {
+      setAudioFailed(true);
+      return;
+    }
+    const speech = new SpeechSynthesisUtterance(passData.hindiText);
+    speech.voice = voice;
+    speech.lang = voice.lang;
+    speech.rate = 0.9;
+    speech.onend = () => { speaking.current = false; setAudioLoading(false); };
+    speech.onerror = () => { speaking.current = false; setAudioLoading(false); setAudioFailed(true); };
+    window.speechSynthesis.cancel();
+    speaking.current = true;
+    setAudioLoading(true);
+    window.speechSynthesis.speak(speech);
+  };
+
+  const handleLoadAudio = async () => {
+    if (sample) {
+      setAudioFailed(false);
+      setAudioUrl(SAMPLE_PASS_AUDIO);
+      return;
+    }
+    if (!token) return;
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    setAudioLoading(true);
+    setAudioFailed(false);
+    try {
+      const res = await apiFetch<FamilyAudioResponse>('/v1/family/audio', {
+        method: 'POST',
+        body: { token },
+        signal: controller.signal,
+      });
+      const resolvedUrl = res.audioUrl.startsWith('/')
+        ? `${getApiOrigin()}${res.audioUrl}`
+        : res.audioUrl;
+      if (!controller.signal.aborted) setAudioUrl(resolvedUrl);
+    } catch {
+      if (!controller.signal.aborted) setAudioFailed(true);
+    } finally {
+      if (!controller.signal.aborted) setAudioLoading(false);
+    }
+  };
+
+  return (
+    <section className={styles.audioPanel} aria-label={copy.audioHeading} lang={lang}>
+      {audioUrl && <audio controls autoPlay src={audioUrl} onError={handleAudioError} />}
+      {audioFailed && (
+        <div className={styles.notice} role="status">
+          {copy.audioErrorNotice}
+        </div>
+      )}
+      {(!audioUrl || audioFailed) && (
+        <button
+          type="button"
+          onClick={handleLoadAudio}
+          disabled={audioLoading}
+          className={styles.audioButton}
+        >
+          <Icon name="sound" />
+          {audioLoading
+            ? copy.loadingAudio
+            : audioFailed
+              ? copy.retryAudioButton
+              : copy.playAudioButton}
+        </button>
+      )}
+      {(passData.status === 'OPEN' || passData.status === 'UPCOMING') && (
+        <details>
+          <summary>{lang === 'hi' ? 'पूरे निर्देश पढ़ें' : 'Read full instructions'}</summary>
+          <p>{lang === 'hi' ? passData.hindiText : passData.englishText}</p>
+        </details>
+      )}
+    </section>
   );
 }
