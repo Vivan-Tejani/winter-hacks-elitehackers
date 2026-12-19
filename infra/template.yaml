@@ -607,11 +607,9 @@ Resources:
       Environment:
         Variables:
           SMS_KEY_ARN: !If [ReceiptSmsEnabled, !Ref SmsContactSecretArn, '']
+          BEDROCK_OCR_MODEL_ID: apac.amazon.nova-lite-v1:0
       Handler: index.handler
       Timeout: 30
-      Environment:
-        Variables:
-          BEDROCK_OCR_MODEL_ID: apac.amazon.nova-lite-v1:0
       Policies:
         - !If
           - ReceiptSmsEnabled
