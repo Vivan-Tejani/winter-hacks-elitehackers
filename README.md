@@ -16,7 +16,7 @@ The [Mid-Day Meal Rules, 2015](https://wbxpress.com/mid-day-meal-rules-2015/) sa
 
 ## How it works
 
-1. **Upload.** The school uploads its closure notice. Amazon Textract suggests the dates and classes, and a person checks them. If Textract is unavailable, the app reads the text inside a digital PDF. Staff can always type the details in.
+1. **Upload.** The school uploads its closure notice. Amazon Textract suggests the dates and classes, and a person checks them. If Textract is unavailable, Amazon Bedrock reads the notice instead. Staff can always type the details in.
 2. **Approve.** A district officer checks a separate approval order and signs off the plan.
 3. **Share.** Passes go out only when the school has enough grain recorded. Each family gets a pass with the amount, place, time and a code. Amazon Polly reads it aloud in Hindi. Families without a phone get a printed slip.
 4. **Collect.** The counter confirms each code once. The school downloads a report of what was collected, and can follow up with families who missed the pickup.
@@ -39,12 +39,13 @@ flowchart LR
   fn --> ddb[("DynamoDB<br/>campaigns, passes, pickups")]
   fn -->|"Hindi voice"| polly["Polly"]
   fn -->|"read notice"| tx["Textract"]
+  fn -->|"if Textract is unavailable"| br["Bedrock<br/>Nova Lite"]
   tx -->|"job done"| q["SNS + SQS"] --> ocr["Lambda<br/>notice reader"] --> ddb
 ```
 
 It runs serverless in Mumbai (`ap-south-1`) from one [AWS SAM template](infra/template.yaml). Every push to `main` is tested and deployed by [GitHub Actions](.github/workflows/deploy.yml). The [architecture page](arch.md) explains each choice.
 
-**Status, 18 December 2026.** The app is live on AWS. Staff sign-in, approval, publishing, Hindi audio, one-time pickup and the report have been checked there. Textract is built in, but the AWS account is still waiting for access to it. Until then, the live site reads digital PDFs from their own text, and staff type in the details of scans.
+**Status, 19 December 2026.** The app is live on AWS. Staff sign-in, approval, publishing, Hindi audio, one-time pickup and the report have been checked there. Textract is built in, but the AWS account is still waiting for access to it. Until then, Amazon Bedrock reads notices on the live site. It was checked there with a photo-style image of an English notice.
 
 The school, students, orders and policy figures are made up. No real family data is used.
 

@@ -16,7 +16,7 @@ A school uploads its closure notice. PoshanPass fills in the dates and classes, 
 
 - **Lambda, API Gateway and DynamoDB** run the workflow. Approving, publishing and collecting are each one DynamoDB transaction, so a campaign is never half published and a code is never used twice.
 - **Polly** speaks each pass in Hindi.
-- **Textract** reads scanned notices, with **SNS and SQS** carrying the results back.
+- **Textract** reads scanned notices, with **SNS and SQS** carrying the results back. If Textract is unavailable, **Bedrock** (Nova Lite) reads the notice instead.
 - **Cognito** signs in three separate roles, so no one can both approve food and hand it out.
 - **S3 and CloudFront** keep documents private and serve the app.
 
@@ -24,7 +24,7 @@ All of it is one AWS SAM template in Mumbai, deployed by GitHub Actions.
 
 ## What is real and what is not
 
-The app is live and the full workflow has been run on AWS. The school, students, orders and grain rates are made up. Our AWS account is still waiting for Textract access, so the live site currently reads digital PDFs from their own text, and staff type in the details of scans.
+The app is live and the full workflow has been run on AWS. The school, students, orders and grain rates are made up. Our AWS account is still waiting for Textract access, so Bedrock currently reads the notices on the live site. Staff still check every detail.
 
 ## AI coding tools
 

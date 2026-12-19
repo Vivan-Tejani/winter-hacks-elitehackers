@@ -37,7 +37,7 @@ const FLOW = [
 ] as const;
 
 const SERVICES = [
-  ['Textract', 'Reads the closure notice and suggests its dates and classes'],
+  ['Textract and Bedrock', 'Read the closure notice and suggest its dates and classes'],
   ['Polly', 'Speaks the pickup details in Hindi'],
   ['DynamoDB', 'Publishes all passes together and counts each pickup once'],
   ['Cognito', 'Signs in staff, with a separate role for each person'],
@@ -106,8 +106,12 @@ export function HomePage() {
           <h2 id="why-heading">When fog shuts the school, the midday meal stops too</h2>
           <div>
             <p>
-              Every winter, cold waves and dense fog close schools across the northern plains. The
-              children who count on that meal go without.
+              India's free school meal reaches{' '}
+              <a href="https://static.pib.gov.in/WriteReadData/specificdocs/documents/2025/sep/doc2025918640501.pdf">
+                about 11.8 crore children
+              </a>
+              . Every winter, cold waves and dense fog close schools across the northern plains, and
+              the children who count on that meal go without.
             </p>
             <p>
               In January 2026, the Times of India reported on Ludhiana children left without school
