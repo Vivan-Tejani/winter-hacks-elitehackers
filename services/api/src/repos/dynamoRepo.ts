@@ -42,6 +42,8 @@ import type {
   StoredNoticeRecord,
 } from './types.js';
 
+import { DynamoSmsStore, enqueue } from '../sms/store.js';
+import type { ReceiptJob } from '../sms/receipts.js';
 import { assertSameReceipt, emptyStock, insufficientStock, stockDelta, type StockBalance, type StockMovement, type StockReceipt } from './stock.js';
 
 type TransactionItems = NonNullable<ConstructorParameters<typeof TransactWriteCommand>[0]['TransactItems']>;
@@ -72,6 +74,7 @@ function decodeCursor(cursor: string): Record<string, unknown> {
  * Single-table DynamoDB repository implementation (AWS SDK v3 DocumentClient).
  */
 export class DynamoPoshanPassRepository implements PoshanPassRepository {
+  readonly sms: DynamoSmsStore;
   private readonly doc: DynamoDBDocumentClient;
 
   constructor(
@@ -81,6 +84,7 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
     this.doc = DynamoDBDocumentClient.from(client, {
       marshallOptions: { removeUndefinedValues: true },
     });
+    this.sms = new DynamoSmsStore(tableName, this.doc);
   }
 
   async getStock(schoolId: string, siteId: string): Promise<StockBalance> {
@@ -220,7 +224,7 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
     }
   }
 
-  async saveRecovery(row: Recovery, stock?: StockMovement) {
+  async saveRecovery(row: Recovery, stock?: StockMovement, sms?: ReceiptJob) {
     const { schoolId, id, version } = row;
     const eventId = id + '#' + String(version).padStart(16, '0');
     return this.writeIntervention(new TransactWriteCommand({ TransactItems: [
@@ -236,6 +240,7 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
         Item: { ...Keys.intervention(schoolId, 'RECOVERY_EVENT', eventId), entityType: 'RECOVERY_EVENT', data: row },
       }},
       ...this.stockItems(stock),
+      ...enqueue(this.tableName, sms),
     ] }), stock);
   }
 
@@ -936,6 +941,7 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
     receipt: PassReceipt;
     audit: AuditRecord;
     nowUtc: string;
+    sms?: ReceiptJob;
     stock?: StockMovement;
   }): Promise<RedeemPassResult> {
     const fingerprint = `${params.operatorSub}|${params.codeDigest}`;
@@ -1001,6 +1007,7 @@ export class DynamoPoshanPassRepository implements PoshanPassRepository {
               },
             },
             ...this.stockItems(params.stock),
+            ...enqueue(this.tableName, params.sms),
           ],
         }),
       );

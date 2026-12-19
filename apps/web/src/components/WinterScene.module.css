@@ -1,99 +1,127 @@
+/* The illustration, sunrise and field mask share one coordinate system. */
 .scene {
+  --crop: 50%;
+  --size: 100% 100%;
   position: absolute;
-  inset: auto 0 -1px;
-  width: 100%;
-  height: max(21rem, 25vw);
-  /* Fades into the dusk behind it, so text above stays on dark sky at any width. */
-  mask-image: linear-gradient(transparent 20%, #000 48%);
-  pointer-events: none;
-}
-
-@media (max-width: 859px) {
-  .scene {
-    height: 20rem;
-  }
-}
-
-/* Sits behind the top of staff and family pages and fades into the page colour. */
-.backdrop {
-  position: absolute;
-  inset: 0 0 auto;
-  height: 24rem;
+  isolation: isolate;
   overflow: hidden;
-  mask-image: linear-gradient(#000 45%, transparent);
+  inset: auto 0 0;
+  height: clamp(17rem, 33.33vw, 36rem);
+  background: url('../assets/winter.webp') var(--crop) 100% / var(--size) no-repeat;
   pointer-events: none;
+  mask-image: linear-gradient(transparent, black 44%);
 }
 
-.backdrop svg {
+.scene::before,
+.scene::after {
+  content: '';
   position: absolute;
-  top: 0;
-  width: 100%;
-  height: max(13rem, 18vw);
-  /* Faint on the left, where page titles sit; gone at the bottom, so there is no edge. */
-  mask-image: linear-gradient(90deg, rgb(0 0 0 / 30%) 30%, #000 75%), linear-gradient(#000 65%, transparent);
-  mask-composite: intersect;
+  inset: 0;
+  background-position: var(--crop) 100%;
+  background-size: var(--size);
+  background-repeat: no-repeat;
 }
 
-.treeline {
-  display: block;
-  width: 100%;
-  height: max(6rem, 9vw);
-  margin-bottom: -1px;
-  pointer-events: none;
+.scene::before {
+  background-image:
+    radial-gradient(
+      ellipse 0.91% 2.73% at 28.27% 57.2%,
+      #fffef5,
+      #fffcd6 64%,
+      #fff7bcde 83%,
+      transparent
+    ),
+    radial-gradient(
+      ellipse 6.3% 18.9% at 28.27% 57.2%,
+      #ffbd5399,
+      #ffc77b66 23%,
+      #ffc38d30 52%,
+      transparent
+    );
 }
 
-.flame {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: flicker 1.7s ease-in-out infinite alternate;
+/* Tint only the crops, keeping the path, people and school untouched. */
+.scene::after {
+  background-image: inherit;
+  filter: hue-rotate(-87deg) saturate(1.43) contrast(1.07);
+  opacity: 0.84;
+  mask: url('../assets/fields.svg') var(--crop) 100% / var(--size) no-repeat;
 }
 
-@keyframes flicker {
-  40% {
-    transform: scale(0.9, 1.08);
-  }
-
-  to {
-    transform: scale(1.06, 0.92);
-  }
-}
-
-:global(html[data-still]) .drift,
-:global(html[data-still]) .driftSlow,
-:global(html[data-still]) .flame {
-  animation-play-state: paused;
-}
-
-@media print {
-  .backdrop,
-  .treeline {
-    display: none;
-  }
-}
-
-/* Fog moves slowly enough to feel, not to notice. */
-.drift {
-  animation: drift 48s ease-in-out infinite alternate;
-}
-
-.driftSlow {
-  animation: drift 80s ease-in-out infinite alternate-reverse;
+.mist {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(ellipse at 59% 70%, #f2f8ff4a, transparent 49%);
+  animation: drift 22s ease-in-out infinite alternate;
 }
 
 @keyframes drift {
   from {
-    transform: translateX(-50px);
+    transform: translateX(-36%);
   }
-
   to {
-    transform: translateX(50px);
+    transform: translateX(35%);
   }
 }
 
+:global(html[data-still]) .mist {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .drift,
-  .driftSlow,
-  .flame {
+  .mist {
     animation: none;
+  }
+}
+
+.muted {
+  composes: scene;
+  opacity: 0.38;
+  mask-image:
+    linear-gradient(transparent, black 70%),
+    linear-gradient(90deg, black, transparent 33% 67%, black);
+  mask-composite: intersect;
+}
+
+.muted .mist {
+  animation: none;
+}
+
+@media (max-width: 960px) {
+  .muted {
+    display: none;
+  }
+}
+
+@media (max-width: 859px) {
+  .scene {
+    --crop: 40%;
+    --size: 63rem 21rem;
+    height: 21rem;
+  }
+}
+
+@media (max-width: 355px) {
+  .scene {
+    --crop: 38%;
+  }
+}
+
+@media (min-width: 860px) and (max-height: 800px) {
+  .scene {
+    max-height: 55vh;
+  }
+}
+
+@media (min-width: 860px) and (min-aspect-ratio: 19/10) {
+  .scene {
+    max-height: 24rem;
+  }
+}
+
+@media print {
+  .scene {
+    display: none;
   }
 }

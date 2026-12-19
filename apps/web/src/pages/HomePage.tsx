@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
 import { Logo } from '../components/Logo.js';
+import { Icon } from '../components/Icon.js';
 import { Fog } from '../components/Fog.js';
-import { WinterTreeline } from '../components/WinterBackdrop.js';
 import { WinterScene } from '../components/WinterScene.js';
 import { SiteFooter } from '../components/SiteFooter.js';
 import { PassTicket } from '../components/PassTicket.js';
+import { SAMPLE_PASS } from './samplePass.js';
 import { FAMILY_PASS_COPY } from '../i18n/copy.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import styles from './Home.module.css';
@@ -46,95 +47,106 @@ export function HomePage() {
   usePageTitle('Winter food pickup passes');
   return (
     <>
-    <main>
-      <div className={styles.hero}>
-        <WinterScene />
-        <div className={styles.heroInner}>
-          <p className={styles.brand}>
-            <Logo /> PoshanPass
-          </p>
-          <div className={styles.heroGrid}>
-            <div>
-              <h1>Cold wave closes the school. <em>The grain still gets home.</em></h1>
-              <p className={styles.lead}>
-                When winter shuts a school, children miss the meal they count on. PoshanPass turns an
-                approved food distribution into a pickup pass every family can read, hear and use.
-              </p>
-              <div className={styles.actions}>
-                <Link to="/pass/sample" className={staffStyles.buttonPrimary}>
-                  Try a sample pass
-                </Link>
-                <Link to="/staff" className={staffStyles.buttonSecondary}>
-                  Staff sign-in
-                </Link>
+      <main>
+        <div className={styles.hero}>
+          <WinterScene />
+          <div className={styles.heroInner}>
+            <p className={styles.brand}>
+              <Logo /> PoshanPass{' '}
+              <span className={styles.hindi} lang="hi">
+                पोषण पास
+              </span>
+            </p>
+            <div className={styles.heroGrid}>
+              <div>
+                <h1>
+                  Cold wave closes
+                  <br /> the school.{' '}
+                  <em>
+                    The grain
+                    <br /> still gets home.
+                  </em>
+                </h1>
+                <p className={styles.lead}>
+                  When winter shuts a school, children miss the meal they count on. PoshanPass turns
+                  an approved food distribution into a pickup pass every family can read, hear and
+                  use.
+                </p>
+                <div className={styles.actions}>
+                  <Link to="/pass/sample" className={staffStyles.buttonPrimary}>
+                    Try a sample pass <Icon name="arrow" />
+                  </Link>
+                  <Link to="/staff" className={staffStyles.buttonSecondary}>
+                    <Icon name="person" /> Staff sign-in
+                  </Link>
+                </div>
               </div>
-            </div>
-            <div className={styles.sample}>
-              <p>What a family sees</p>
-              <PassTicket
-                copy={FAMILY_PASS_COPY.hi}
-                lang="hi"
-                status="OPEN"
-                grainGrams={300}
-                code="0123 456 789"
-                place="विद्यालय का मुख्य हॉल"
-                instructions="कृपया थैला साथ लाएं।"
-                hours="19 दिसंबर, सुबह 9 से दोपहर 1 बजे तक"
-              />
+              <div className={styles.sample}>
+                <p>What a family sees</p>
+                <PassTicket
+                  copy={FAMILY_PASS_COPY.hi}
+                  lang="hi"
+                  compact
+                  status={SAMPLE_PASS.status}
+                  grainGrams={SAMPLE_PASS.grainGrams}
+                  code={SAMPLE_PASS.pickupCode}
+                  place={SAMPLE_PASS.pickupSite.labelHi}
+                  instructions="कृपया थैला साथ लाएं।"
+                  hours="18 दिसंबर, शाम 5 से रात 9 बजे तक"
+                />
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      <section className={`${styles.section} ${styles.why}`} aria-labelledby="why-heading">
-        <h2 id="why-heading">When fog shuts the school, the midday meal stops too</h2>
-        <div>
-          <p>
-            Every winter, cold waves and dense fog close schools across the northern plains. The
-            children who count on that meal go without.
-          </p>
-          <p>
-            In January 2026, the Times of India reported on Ludhiana children left without school
-            meals when the winter holidays were extended.{' '}
-            <a href="https://timesofindia.indiatimes.com/city/ludhiana/winter-school-holiday-extension-leaves-neediest-students-hungry/articleshow/126458017.cms">
-              Read the report
-            </a>
-          </p>
-        </div>
-      </section>
+        <section className={`${styles.section} ${styles.why}`} aria-labelledby="why-heading">
+          <h2 id="why-heading">When fog shuts the school, the midday meal stops too</h2>
+          <div>
+            <p>
+              Every winter, cold waves and dense fog close schools across the northern plains. The
+              children who count on that meal go without.
+            </p>
+            <p>
+              In January 2026, the Times of India reported on Ludhiana children left without school
+              meals when the winter holidays were extended.{' '}
+              <a href="https://timesofindia.indiatimes.com/city/ludhiana/winter-school-holiday-extension-leaves-neediest-students-hungry/articleshow/126458017.cms">
+                Read the report
+              </a>
+            </p>
+          </div>
+        </section>
 
-      <section className={styles.section} aria-labelledby="flow-heading">
-        <h2 id="flow-heading">From notice to pickup</h2>
-        <ol className={styles.flow}>
-          {FLOW.map(([title, text, icon]) => (
-            <li key={title}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d={icon} />
-              </svg>
-              <h3>{title}</h3>
-              <p>{text}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
+        <section className={styles.section} aria-labelledby="flow-heading">
+          <h2 id="flow-heading">From notice to pickup</h2>
+          <ol className={styles.flow}>
+            {FLOW.map(([title, text, icon]) => (
+              <li key={title}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d={icon} />
+                </svg>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
 
-      <section className={styles.night} aria-labelledby="aws-heading">
-        <Fog />
-        <div className={styles.section}>
-        <h2 id="aws-heading">Built on AWS</h2>
-        <dl className={styles.services}>
-          {SERVICES.map(([name, job]) => (
-            <div key={name}>
-              <dt>{name}</dt>
-              <dd>{job}</dd>
-            </div>
-          ))}
-        </dl>
-        </div>
-        <WinterTreeline onDark />
-      </section>
-    </main>
-    <SiteFooter />
+        <section className={styles.night} aria-labelledby="aws-heading">
+          <Fog />
+          <div className={styles.section}>
+            <h2 id="aws-heading">Built on AWS</h2>
+            <dl className={styles.services}>
+              {SERVICES.map(([name, job]) => (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd>{job}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+      </main>
+      <SiteFooter />
     </>
   );
 }

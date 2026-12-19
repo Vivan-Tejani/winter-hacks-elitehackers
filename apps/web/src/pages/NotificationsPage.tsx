@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ReceiptSms } from '../components/ReceiptSms.js';
 import { Link } from 'react-router-dom';
 import type { Alert, Inbox, RecoveryView } from '@poshanpass/domain';
 import { apiFetch } from '../api/client.js';
@@ -75,7 +76,7 @@ export function StaffTasks({ session }: { session: StaffSession }) {
   const pending = data?.items.filter((row) => row.status === 'REQUESTED').length;
   const issued = data?.items.filter((row) => row.status === 'APPROVED').length;
   return (
-    <div className={styles.card + ' ' + ui.tasks}>
+    <div className={ui.tasks}>
       {session.role !== 'OPERATOR' && <NotificationLink session={session} />}
       <Link className={ui.task} to="/staff/recoveries">
         <h2>Recovery pickups</h2>
@@ -108,6 +109,7 @@ export function NotificationsPage() {
 
 function Notifications({ session }: { session: StaffSession }) {
   const { data, error, retry } = useInbox(session);
+  const [showSms, setShowSms] = useState(false);
   const [past, setPast] = useState(false);
   const coordinator = session.role === 'COORDINATOR';
   const alerts = data && (past ? data.history : data.alerts);
@@ -122,11 +124,14 @@ function Notifications({ session }: { session: StaffSession }) {
             {coordinator ? data?.schools[0]?.name : 'Assigned schools · Follow-up totals only'}
           </p>
         </div>
-        <button className={styles.buttonSecondary} onClick={retry}>
-          Refresh
-        </button>
+        <div className={styles.nav}>
+          {coordinator && <button className={styles.buttonSecondary} onClick={() => setShowSms(!showSms)}>
+            {showSms ? 'Show reminders' : 'SMS receipts'}
+          </button>}
+          {!showSms && <button className={styles.buttonSecondary} onClick={retry}>Refresh</button>}
+        </div>
       </div>
-      {error !== undefined ? (
+      {showSms && coordinator ? <ReceiptSms token={session.token} /> : error !== undefined ? (
         <div role="alert" className={styles.errorBox}>
           Unable to load reminders.{' '}
           <button className={styles.linkButton} onClick={retry}>

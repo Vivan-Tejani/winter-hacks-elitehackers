@@ -5,6 +5,26 @@ Description: >
   Deploy separate stacks for dev and demo in ap-south-1.
 
 Parameters:
+  EnableReceiptSms:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+  SmsContactSecretArn:
+    Type: String
+    Default: ''
+    Description: ARN of a separate, stable Secrets Manager secret for contact encryption
+  SmsSenderId:
+    Type: String
+    Default: ''
+  SmsEntityId:
+    Type: String
+    Default: ''
+  SmsTemplateEn:
+    Type: String
+    Default: ''
+  SmsTemplateHi:
+    Type: String
+    Default: ''
   EnableReminderSchedule:
     Type: String
     Default: 'false'
@@ -51,7 +71,20 @@ Parameters:
       - Aditi
     Description: Fallback Polly voice if Kajal Neural smoke test fails in ap-south-1
 
+Rules:
+  ReceiptSettings:
+    RuleCondition: !Equals [!Ref EnableReceiptSms, 'true']
+    Assertions:
+      - Assert: !And
+          - !Not [!Equals [!Ref SmsContactSecretArn, '']]
+          - !Not [!Equals [!Ref SmsSenderId, '']]
+          - !Not [!Equals [!Ref SmsEntityId, '']]
+          - !Not [!Equals [!Ref SmsTemplateEn, '']]
+          - !Not [!Equals [!Ref SmsTemplateHi, '']]
+        AssertDescription: Receipt SMS requires a contact secret ARN and registered India sender, entity and both template IDs.
+
 Conditions:
+  ReceiptSmsEnabled: !Equals [!Ref EnableReceiptSms, 'true']
   RunReminderSchedule: !Equals [!Ref EnableReminderSchedule, 'true']
 
 Globals:
@@ -485,13 +518,104 @@ Resources:
       LogGroupName: !Sub '/aws/lambda/${ReminderFunction}'
       RetentionInDays: 14
 
+  ReceiptEvents:
+    Type: AWS::SNS::Topic
+    Condition: ReceiptSmsEnabled
+  ReceiptEventPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Condition: ReceiptSmsEnabled
+    Properties:
+      Topics: [!Ref ReceiptEvents]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: sms-voice.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref ReceiptEvents
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+                aws:SourceArn: !Sub 'arn:${AWS::Partition}:sms-voice:${AWS::Region}:${AWS::AccountId}:configuration-set/poshanpass-${EnvironmentName}-receipts'
+  ReceiptConfiguration:
+    Type: AWS::SMSVOICE::ConfigurationSet
+    Condition: ReceiptSmsEnabled
+    DependsOn: ReceiptEventPolicy
+    Properties:
+      ConfigurationSetName: !Sub 'poshanpass-${EnvironmentName}-receipts'
+      EventDestinations:
+        - EventDestinationName: receipt-status
+          Enabled: true
+          MatchingEventTypes: [TEXT_ALL]
+          SnsDestination:
+            TopicArn: !Ref ReceiptEvents
+  ReceiptSmsFunction:
+    Type: AWS::Serverless::Function
+    Condition: ReceiptSmsEnabled
+    Properties:
+      CodeUri: ../build/lambda/receipt-sms
+      Handler: index.handler
+      Timeout: 45
+      Environment:
+        Variables:
+          SMS_KEY_ARN: !Ref SmsContactSecretArn
+          SMS_TOPIC: !Ref ReceiptEvents
+          SMS_CONFIGURATION_SET: !Ref ReceiptConfiguration
+          SMS_SENDER: !Ref SmsSenderId
+          SMS_ENTITY: !Ref SmsEntityId
+          SMS_TEMPLATE_EN: !Ref SmsTemplateEn
+          SMS_TEMPLATE_HI: !Ref SmsTemplateHi
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt PoshanPassTable.Arn
+              Condition:
+                ForAllValues:StringLike:
+                  dynamodb:LeadingKeys: ['SMS#*']
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !Sub '${PoshanPassTable.Arn}/index/GSI1'
+              Condition:
+                ForAllValues:StringEquals:
+                  dynamodb:LeadingKeys: [SMS_DUE]
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Ref SmsContactSecretArn
+            - Effect: Allow
+              Action: sms-voice:SendTextMessage
+              Resource: '*'
+      Events:
+        Poll:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(1 minute)
+            FlexibleTimeWindow:
+              Mode: 'OFF'
+            Input: '{"source":"poshanpass.receipt-sms"}'
+        Delivery:
+          Type: SNS
+          Properties:
+            Topic: !Ref ReceiptEvents
+
   StaffApiFunction:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub 'poshanpass-${EnvironmentName}-staff-api'
       CodeUri: ../build/lambda/staff-api
+      Environment:
+        Variables:
+          SMS_KEY_ARN: !If [ReceiptSmsEnabled, !Ref SmsContactSecretArn, '']
       Handler: index.handler
       Policies:
+        - !If
+          - ReceiptSmsEnabled
+          - Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref SmsContactSecretArn
+          - !Ref AWS::NoValue
         - DynamoDBCrudPolicy:
             TableName: !Ref PoshanPassTable
         - Statement:
@@ -545,6 +669,18 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Path: /v1/stock
+            Method: POST
+        SmsHistory:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/receipt-sms
+            Method: GET
+        SmsContacts:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /v1/receipt-sms
             Method: POST
         Notifications:
           Type: HttpApi

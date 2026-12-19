@@ -113,6 +113,27 @@ Pages:
 - `http://localhost:5173/pass` — Family pass (`/pass#<token>`)
 - `http://localhost:5173/pass/sample` — Sample family pass, no link needed
 
+### SMS receipts
+
+After a successful regular or recovery handover, the coordinator can open **Notifications → SMS receipts**. The latest 50 entries show quantity, collection time in IST, site and receipt reference in the guardian’s preferred language. Codes, pass links and names are omitted. There is no reply workflow. Pass sharing and the missed-pickup reminder inbox are unchanged.
+
+**Try locally.** Start the local API and web app as above. The demo starts with a fictional Hindi recipient per student and no historical SMS. Use **Guardian contacts** to set English or Hindi for a student using a test number, or remove the contact. Redeem a pass as the operator. Switch back to Coordinator, open **SMS receipts** and expand **View SMS**. The simulator never contacts a provider. Local data resets on API restart. The public sample pass cannot trigger a message.
+
+**Enable AWS only after provisioning.** The default stack leaves SMS off. The existing deployment uses the SAM template. Supply the following CloudFormation parameters together for an authorised live rollout in Mumbai. Keep the existing deployment parameters too.
+
+| Parameter | Value |
+|---|---|
+| `EnableReceiptSms` | `true` to create the worker, minute schedule, configuration set and dedicated SNS delivery topic |
+| `SmsContactSecretArn` | ARN of a separate Secrets Manager secret containing a high-entropy random string. Keep it stable. Changing it requires re-encrypting or re-entering contacts. |
+| `SmsSenderId`, `SmsEntityId` | Approved Indian sender ID and principal entity ID |
+| `SmsTemplateEn`, `SmsTemplateHi` | Registered DLT template IDs matching [smsBody](services/api/src/sms/receipts.ts) exactly, including punctuation, spaces and variable fields |
+
+Confirm [India sender registration](https://docs.aws.amazon.com/sms-voice/latest/userguide/registrations-sms-senderid-india.html), [template matching](https://docs.aws.amazon.com/sms-voice/latest/userguide/registrations-sms-senderid-india-specify-ids.html), account sending access, authorised destinations and spend limits before enabling. Use a consented test number first. Check a regular receipt and a recovery receipt in both languages. SMS segments can be billed individually. For AWS, coordinators explicitly enrol opted-in guardians. Demo seeding never adds actual contacts or sends historical messages. Remove a contact to stop future receipts. The phone is encrypted with AES-256-GCM and shown masked. Register changes through a trusted coordinator only. The system records the coordinator’s consent attestation and does not verify number ownership.
+
+**Delivery behaviour.** The redemption transaction includes a job under `SMS#schoolId` only when enabled. Unavailable, removed or changed contacts are skipped. Each minute the worker claims up to 20 due jobs using a conditional version write. Throttling retries after one and five minutes, up to three send attempts. Unsent receipts expire after 24 hours. A provider timeout or interrupted send becomes unknown to avoid duplicate texts. AWS acceptance, carrier acceptance and delivery are distinct. [Final delivery events](https://docs.aws.amazon.com/sms-voice/latest/userguide/configuration-sets-event-format.html) can arrive late. Unconfirmed acceptance becomes unknown after 73 hours. No delivery status changes stock, collection or the original receipt.
+
+SMS jobs have a 30-day DynamoDB cleanup TTL. Contact records remain until removed. The dedicated SNS topic may carry destination numbers. Restrict subscribers, avoid logging payloads and monitor worker errors. To stop AWS sending set `EnableReceiptSms=false` and redeploy. Disabling removes the delivery event resources and pauses the queue. Unexpired queued jobs can run if re-enabled. Remove contacts before disabling if the intention is permanent withdrawal.
+
 ### Foodgrain stock
 
 On a campaign, the school coordinator can record a verified grain delivery against the pickup site. Use a distinct delivery reference for each shipment. Available stock is reserved when a campaign publishes or a recovery is approved. Insufficient unreserved stock blocks issuance without changing any approved quantities. Collection consumes the reservation. Closing or cancelling a campaign releases its uncollected allocation, and an approver can release an expired recovery reservation. Original collection counts stay separate from recoveries.

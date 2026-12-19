@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Icon } from '../components/Icon.js';
 import { Link } from 'react-router-dom';
 import type {
   Campaign,
@@ -157,26 +158,35 @@ export function StaffHomePage() {
       })}
 
       {campaigns?.some((c) => c.issuedCount > 0) && session?.role !== 'OPERATOR' && (
-        <section className={styles.card} aria-label="Totals so far">
+        <section className={styles.totals} aria-label="Totals so far">
           {hasMoreCampaigns && (
             <p className={styles.muted}>Totals for the {campaigns.length} campaigns shown here.</p>
           )}
           <dl className={styles.facts}>
             <div>
-              <dt>Foodgrain handed over</dt>
+              <dt>
+                <Icon name="grain" />
+                Foodgrain handed over
+              </dt>
               <dd className={styles.big}>
                 {formatGrams(campaigns.reduce((sum, c) => sum + c.collectedGrainGrams, 0))}
               </dd>
             </div>
             <div>
-              <dt>Passes collected</dt>
+              <dt>
+                <Icon name="ticket" />
+                Passes collected
+              </dt>
               <dd className={styles.big}>
                 {campaigns.reduce((sum, c) => sum + c.collectedCount, 0)} of{' '}
                 {campaigns.reduce((sum, c) => sum + c.issuedCount, 0)}
               </dd>
             </div>
             <div>
-              <dt>School days covered</dt>
+              <dt>
+                <Icon name="calendar" />
+                School days covered
+              </dt>
               <dd className={styles.big}>
                 {campaigns
                   .filter((c) => c.issuedCount > 0)

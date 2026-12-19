@@ -26,6 +26,7 @@ async function setup() {
   const handler = createStaffHttpHandler({
     repo,
     tokenSecret,
+    sms: { mode: 'simulate', key: tokenSecret },
     localAuthMode: true,
     now: () => iso(time),
   });
@@ -108,6 +109,27 @@ async function setup() {
     },
   };
 }
+
+it('restricts receipt SMS contacts to coordinators and never returns the phone or ciphertext', async () => {
+  const { send, repo } = await setup();
+  const path = '/v1/receipt-sms';
+  const input = { action: 'save', studentId, phone: '9000000123', language: 'en', optedIn: true };
+  for (const role of [operator, approver]) {
+    expect((await send(role, undefined, path)).status).toBe(403);
+    expect((await send(role, input, path)).status).toBe(403);
+  }
+  expect((await send(coord, { ...input, studentId: 'wrong' }, path)).status).toBe(404);
+  expect((await send(coord, { ...input, phone: '123' }, path)).status).toBe(400);
+  expect((await send(coord, { ...input, optedIn: false }, path)).status).toBe(400);
+  expect((await send(coord, input, path)).status).toBe(200);
+  const result = await send(coord, undefined, path);
+  expect(result.messages).toEqual([]);
+  expect(result.students).toContainEqual({ studentId, studentRef: 'BV-02', language: 'en', masked: '+91 ••••••0123' });
+  expect(JSON.stringify(result)).not.toMatch(/9000000123|sealed|updatedBy/);
+  expect(JSON.stringify(await repo.sms.contact(schoolId, studentId))).not.toContain(input.phone);
+  expect((await send(coord, { action: 'remove', studentId }, path)).status).toBe(200);
+  expect(await repo.sms.contact(schoolId, studentId)).toBeUndefined();
+});
 
 it('classifies new, due, overdue, escalated and urgent work at exact boundaries', () => {
   expect(reminderKind(0, true, 3, 7)).toBe('NEW');
@@ -248,6 +270,7 @@ it('records one receipt under competing redemptions, safely retries and preserve
   ];
   const before = structuredClone(await original());
   const { redeem, token } = await issue();
+  expect(await repo.sms.recent(schoolId)).toEqual([]);
   const race = await Promise.all(
     ['key-test-01', 'key-test-02'].map((key) => send(operator, redeem, undefined, key)),
   );
@@ -260,6 +283,9 @@ it('records one receipt under competing redemptions, safely retries and preserve
     race[0] === success ? 'key-test-01' : 'key-test-02',
   );
   expect(again.item.receipt).toEqual(success.item.receipt);
+  expect(await repo.sms.recent(schoolId)).toEqual([
+    expect.objectContaining({ source: 'recovery', receiptId: success.item.receipt.receiptId }),
+  ]);
   expect((await send(coord, { ...request, expectedVersion: 3 })).status).toBe(409);
   const pass = await send('', { token }, '/v1/family/pass');
   expect(pass.status).toBe('COLLECTED');

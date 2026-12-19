@@ -3,56 +3,83 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
   gap: var(--space-4);
 }
+
 .task {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: var(--space-1) var(--space-3);
+  gap: 0.4rem 1rem;
   align-items: center;
   text-decoration: none;
+  padding: 1.42rem 1.5rem;
+  border-radius: 1rem;
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-soft);
+  background: var(--color-card);
 }
+
 .task:hover h2 {
   text-decoration: underline;
 }
+
 .task > :last-child {
   grid-area: 1/2/3/3;
   font-weight: 700;
   font-size: 1.45rem;
+  border-radius: 50%;
+  color: var(--color-primary);
+  background: #dfede5;
+  width: 3.13rem;
+  height: 3.13rem;
+  padding: 0;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  margin: 0;
 }
+
 .rows {
   margin-top: var(--space-4);
 }
+
 .rows summary {
   cursor: pointer;
   text-decoration: underline;
 }
+
 .rows details {
   max-width: 32rem;
 }
+
 .form {
   display: grid;
   gap: var(--space-3);
   min-width: 0;
   width: 100%;
 }
+
 .form label {
   display: grid;
   gap: var(--space-1);
   min-width: 0;
   font-weight: 600;
 }
+
 .form input,
 .form select {
   min-width: 0;
   font-weight: 400;
 }
+
 .pair {
   display: grid;
   gap: var(--space-3);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
 }
+
 .form button {
   justify-self: start;
 }
+
 .receipt {
   overflow-wrap: anywhere;
   background: #f9fbf7;
@@ -89,8 +116,25 @@
   font-size: 1rem;
   font-weight: 500;
 }
+
 @media (max-width: 480px) {
   .form button {
     justify-self: stretch;
+  }
+}
+
+.task:nth-child(2) > :last-child {
+  color: #855312;
+  background: #fff0cf;
+}
+
+.task:hover {
+  border-color: #318176;
+  box-shadow: 0 8px 26px #204c3917;
+}
+
+@media (max-width: 370px) {
+  .task {
+    padding: 1rem;
   }
 }

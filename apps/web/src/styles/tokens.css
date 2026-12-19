@@ -1,38 +1,37 @@
 :root {
-  --font-sans: system-ui, 'Mukta', 'Noto Sans Devanagari', 'Nirmala UI', sans-serif;
+  --font-sans: 'DM Sans', Mukta, sans-serif;
   --font-display: var(--font-sans);
+  --font-story: Fraunces, Georgia, serif;
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
-
-  /* Foggy winter dawn: cold mist and dusk blue, one warm lamp */
-  --color-bg: #ecf0f2;
+  --color-bg: #f8f7ef;
   --color-surface: #ffffff;
-  --color-surface-muted: #f3f7fa;
-  --color-border: #cfdbe6;
-  --color-text: #1c2b40;
-  --color-text-muted: #42536a;
-  --color-control-border: #6f8097;
-  --color-primary: #234259;
-  --color-primary-hover: #2b5376;
+  --color-card: #fffefa;
+  --color-surface-muted: #f3f6f0;
+  --color-border: #dbe1d9;
+  --color-text: #142f33;
+  --color-text-muted: #475d5d;
+  --color-control-border: #71867f;
+  --color-primary: #10564e;
+  --color-primary-hover: #0c433e;
   --color-primary-contrast: #ffffff;
-  --color-marigold: #f5b548;
-  --color-marigold-hover: #fac468;
-  --color-info-bg: #dfeaf4;
-  --color-info-text: #234f7a;
-  --color-ok-bg: #dcefe8;
-  --color-ok-text: #17573f;
-  --color-ok: #1f6b52;
-  --color-warn-bg: #fdf0d9;
-  --color-warn-text: #694200;
+  --color-marigold: #f5b443;
+  --color-marigold-hover: #ffc361;
+  --color-info-bg: #dfedee;
+  --color-info-text: #20565c;
+  --color-ok-bg: #dbefe2;
+  --color-ok-text: #095945;
+  --color-ok: #116451;
+  --color-warn-bg: #fff0cd;
+  --color-warn-text: #714005;
   --color-danger-bg: #fbe7e4;
   --color-danger-text: #8c2a22;
-  --color-focus: #0b5fff;
-
-  /* Dusk surfaces carry faint hills and a low hazy sun; text on them must be white or near white. */
-  --dusk: radial-gradient(circle at calc(100% - 3.5rem) 3.5rem, rgb(255 205 130 / 42%) 1.5rem, rgb(255 205 130 / 20%) 1.75rem, rgb(255 205 130 / 7%) 4.5rem, transparent 8rem),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 120' preserveAspectRatio='none'%3E%3Cpath d='M0 62c120-34 220-26 340-12s230 10 350-10 260-30 510 4v76H0z' fill='%23274d70' fill-opacity='.5'/%3E%3Cpath d='M0 92c150-26 280-12 420-8s250-16 400-18 250 12 380 8v46H0z' fill='%23274d70'/%3E%3C/svg%3E") bottom / 100% 70% no-repeat, linear-gradient(165deg, #1d3a5c, #2f5a7e);
-  --mist: linear-gradient(180deg, #bfd2e1, #e8eff5 24rem);
-  --shadow-soft: 0 2px 5px rgb(22 43 63 / 6%);
-
+  --color-focus: #175abd;
+  --sky:
+    radial-gradient(ellipse at 23% 42%, #fffaf1b0, transparent 55%),
+    linear-gradient(174deg, #f6fafb, #e5eef6 55%, #cedfee);
+  --dusk: linear-gradient(115deg, #0a433f, #176157);
+  --mist: linear-gradient(#f2f3eb, #faf9f4 36rem);
+  --shadow-soft: 0 2px 4px #203f3906, 0 8px 22px #25443707;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -40,10 +39,8 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
   --space-7: 3.5rem;
-
-  --radius-sm: 0.5rem;
-  --radius-md: 0.875rem;
-  --radius-lg: 1.375rem;
-
-  --page: 67.5rem;
+  --radius-sm: 0.7rem;
+  --radius-md: 1rem;
+  --radius-lg: 1.45rem;
+  --page: 74rem;
 }

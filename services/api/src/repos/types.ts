@@ -13,6 +13,7 @@ import type {
   StaffAssignment,
 } from '@poshanpass/domain';
 import type { NoticeOcrSuggestions, OcrAttemptRecord } from '@poshanpass/ocr';
+import type { ReceiptJob, SmsStore } from '../sms/receipts.js';
 import type { StockBalance, StockMovement, StockReceipt } from './stock.js';
 import type { AllowedContentType } from '../files/validator.js';
 
@@ -66,13 +67,14 @@ export interface CampaignPage {
 }
 
 export interface PoshanPassRepository {
+  readonly sms: SmsStore;
   getStock(schoolId: string, siteId: string): Promise<StockBalance>;
   receiveStock(schoolId: string, siteId: string, receipt: StockReceipt): Promise<void>;
   recordAlert(schoolId: string, alert: Alert): Promise<boolean>;
   listAlerts(schoolId: string): Promise<Alert[]>;
   listRecoveries(schoolId: string): Promise<Recovery[]>;
   getRecovery(schoolId: string, id: string): Promise<Recovery | undefined>;
-  saveRecovery(row: Recovery, stock?: StockMovement): Promise<boolean>;
+  saveRecovery(row: Recovery, stock?: StockMovement, sms?: ReceiptJob): Promise<boolean>;
   listReviews(schoolId: string): Promise<ReviewRecord[]>;
   getReview(schoolId: string, studentId: string): Promise<ReviewRecord | undefined>;
   listReviewEvents(schoolId: string, studentId: string): Promise<ReviewEvent[]>;
@@ -154,6 +156,7 @@ export interface PoshanPassRepository {
     receipt: PassReceipt;
     audit: AuditRecord;
     nowUtc: string;
+    sms?: ReceiptJob;
     stock?: StockMovement;
   }): Promise<RedeemPassResult>;
   listAuditEvents(campaignId: string): Promise<AuditRecord[]>;

@@ -5,7 +5,9 @@ import { formatPickupWindow } from '@poshanpass/domain/pickupWindow';
 import { getAuthMode } from '../auth/staffAuth.js';
 import { apiFetch, getApiOrigin } from '../api/client.js';
 import { FAMILY_PASS_COPY, type SupportedLanguage } from '../i18n/copy.js';
-import { WinterBackdrop } from '../components/WinterBackdrop.js';
+import { Logo } from '../components/Logo.js';
+import { Icon } from '../components/Icon.js';
+import { WinterScene } from '../components/WinterScene.js';
 import { PassTicket } from '../components/PassTicket.js';
 import { isWinter } from '../lib/ist.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
@@ -38,20 +40,13 @@ interface FamilyAudioResponse {
   hindiText: string;
 }
 
-function formatCode(code?: string): string {
-  if (!code || code.length !== 10) return '---- ---- --';
-  return `${code.slice(0, 4)} ${code.slice(4, 7)} ${code.slice(7, 10)}`;
-}
-
 const REFRESH_MS = 10_000;
 
 export function FamilyPassPage({ sample = false }: { sample?: boolean }) {
   usePageTitle(sample ? 'Sample food pickup pass' : 'Food pickup pass');
   const { hash } = useLocation();
   const [lang, setLang] = useState<SupportedLanguage>('en');
-  const [passData, setPassData] = useState<FamilyPassResponse | null>(
-    sample ? SAMPLE_PASS : null,
-  );
+  const [passData, setPassData] = useState<FamilyPassResponse | null>(sample ? SAMPLE_PASS : null);
   const [loadingPass, setLoadingPass] = useState(false);
 
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
@@ -178,10 +173,11 @@ export function FamilyPassPage({ sample = false }: { sample?: boolean }) {
 
   return (
     <div className={styles.page}>
-      <WinterBackdrop fog={false} />
+      <WinterScene muted />
       <main className={styles.container} aria-labelledby="family-pass-title">
         <div className={styles.topBar}>
           <h1 id="family-pass-title" className={styles.title} lang={lang}>
+            <Logo />
             {copy.brandTitle}
           </h1>
           <div className={styles.langGroup} role="group" aria-label={copy.languageLabel}>
@@ -227,14 +223,13 @@ export function FamilyPassPage({ sample = false }: { sample?: boolean }) {
           <>
             {passData.recoveryRef && (
               <strong lang={lang}>
-                {lang === 'hi' ? 'छूटा हुआ राशन · विशेष वितरण' : 'Recovery pickup'} · {passData.recoveryRef}
+                {lang === 'hi' ? 'छूटा हुआ राशन · विशेष वितरण' : 'Recovery pickup'} ·{' '}
+                {passData.recoveryRef}
               </strong>
             )}
             <section className={styles.card} aria-labelledby="audio-heading" lang={lang}>
               <h2 id="audio-heading">{copy.audioHeading}</h2>
-              {audioUrl && (
-                <audio controls autoPlay src={audioUrl} onError={handleAudioError} />
-              )}
+              {audioUrl && <audio controls autoPlay src={audioUrl} onError={handleAudioError} />}
               {audioFailed && (
                 <div className={styles.notice} role="status">
                   {copy.audioErrorNotice}
@@ -247,9 +242,7 @@ export function FamilyPassPage({ sample = false }: { sample?: boolean }) {
                   disabled={audioLoading}
                   className={styles.audioButton}
                 >
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M4 9v6h4l5 4V5L8 9H4m12 0a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" />
-                  </svg>
+                  <Icon name="sound" />
                   {audioLoading
                     ? copy.loadingAudio
                     : audioFailed
@@ -268,7 +261,7 @@ export function FamilyPassPage({ sample = false }: { sample?: boolean }) {
               lang={lang}
               status={passData.status}
               grainGrams={passData.grainGrams}
-              code={passData.pickupCode && formatCode(passData.pickupCode)}
+              code={passData.pickupCode}
               place={
                 lang === 'hi'
                   ? (passData.pickupSite.labelHi ?? passData.pickupSite.label)

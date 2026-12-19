@@ -5,8 +5,9 @@
 }
 
 /* Every size below is in rem, so text, spacing and columns grow together on large screens. */
+
 html {
-  font-size: clamp(100%, 0.875rem + 0.2vw, 115%);
+  font-size: 100%;
 }
 
 html,
@@ -16,12 +17,12 @@ body {
   background-color: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-sans);
-  line-height: 1.5;
-  overflow-x: hidden;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
 body {
-  font-size: 1.0625rem;
+  font-size: 1rem;
 }
 
 h1,
@@ -32,7 +33,6 @@ h3 {
   margin: 0;
   text-wrap: balance;
   letter-spacing: -0.035em;
-  font-weight: 710;
 }
 
 h1 {
@@ -40,16 +40,11 @@ h1 {
 }
 
 h2 {
-  font-size: 1.35rem;
+  font-size: 1.28rem;
 }
 
 h3 {
   font-size: 1.1rem;
-}
-
-:lang(hi) {
-  font-family: 'Mukta', 'Noto Sans Devanagari', 'Nirmala UI', sans-serif;
-  letter-spacing: normal;
 }
 
 p {
@@ -64,6 +59,7 @@ h3 + p {
 
 a {
   color: var(--color-primary);
+  text-underline-offset: 0.2em;
 }
 
 button,
@@ -73,13 +69,13 @@ select {
 }
 
 ::placeholder {
-  color: #5a6b80;
+  color: var(--color-text-muted);
   opacity: 1;
 }
 
 :focus-visible {
   outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
+  outline-offset: 4px;
 }
 
 .sr-only {
@@ -130,6 +126,8 @@ select {
     break-inside: avoid;
     padding: 5mm;
     border: 1px dashed #666;
+    border-radius: 3mm;
+    color: #142f33;
   }
 
   .print-slip p + p {
@@ -139,6 +137,51 @@ select {
   .print-code {
     font-family: var(--font-mono);
     font-size: 17pt;
+    letter-spacing: 0.04em;
     font-weight: 700;
   }
+}
+
+h1,
+h2,
+h3,
+strong {
+  font-weight: 700;
+}
+
+button,
+a,
+summary {
+  touch-action: manipulation;
+}
+
+a,
+button {
+  transition:
+    background-color 0.18s,
+    border-color 0.18s,
+    box-shadow 0.18s;
+}
+
+summary {
+  cursor: pointer;
+}
+
+@media (min-width: 1600px) {
+  html {
+    font-size: clamp(1rem, 1vw, 1.25rem);
+  }
+}
+
+svg[aria-hidden],
+img[alt=''] {
+  flex: none;
+  vertical-align: middle;
+}
+
+input,
+select,
+textarea {
+  min-width: 0;
+  max-width: 100%;
 }

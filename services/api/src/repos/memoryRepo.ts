@@ -23,6 +23,8 @@ import type {
   StoredNoticeRecord,
 } from './types.js';
 
+import { MemorySmsStore } from '../sms/store.js';
+import type { ReceiptJob } from '../sms/receipts.js';
 import { assertSameReceipt, emptyStock, insufficientStock, stockDelta, type StockBalance, type StockMovement, type StockReceipt } from './stock.js';
 
 interface StoredCampaign {
@@ -34,6 +36,7 @@ interface StoredCampaign {
  * Deterministic in-memory repository for local development and automated tests.
  */
 export class MemoryPoshanPassRepository implements PoshanPassRepository {
+  readonly sms = new MemorySmsStore();
   private readonly staffBySub = new Map<string, StaffAssignment>();
   private readonly schoolsById = new Map<string, School>();
   private readonly rosterBySchool = new Map<string, Map<string, RosterEntry>>();
@@ -111,11 +114,12 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
     return structuredClone(this.recoveryEvents.get(schoolId)?.get(id)?.at(-1));
   }
 
-  async saveRecovery(row: Recovery, stock?: StockMovement) {
+  async saveRecovery(row: Recovery, stock?: StockMovement, sms?: ReceiptJob) {
     const records = this.recoveryEvents.get(row.schoolId) ?? new Map<string, Recovery[]>();
     const events = records.get(row.id) ?? [];
     if (events.length !== row.version - 1 || events.at(-1)?.status === 'COLLECTED') return false;
     if (stock) this.applyStock(stock);
+    if (sms) this.sms.enqueue(sms);
     events.push(structuredClone(row));
     records.set(row.id, events);
     this.recoveryEvents.set(row.schoolId, records);
@@ -503,6 +507,7 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
     receipt: PassReceipt;
     audit: AuditRecord;
     nowUtc: string;
+    sms?: ReceiptJob;
     stock?: StockMovement;
   }): Promise<RedeemPassResult> {
     const fingerprint = `${params.operatorSub}|${params.codeDigest}`;
@@ -551,6 +556,7 @@ export class MemoryPoshanPassRepository implements PoshanPassRepository {
     };
 
     if (params.stock) this.applyStock(params.stock);
+    if (params.sms) this.sms.enqueue(params.sms);
     passMap!.set(params.codeDigest, updatedPass);
     this.campaignsById.set(params.campaignId, {
       ...storedCampaign,
