@@ -137,6 +137,7 @@ sequenceDiagram
 - **The exact file is pinned.** The API checks the real file bytes (PDF, JPEG or PNG, up to 10 MB and 10 pages) and records the S3 version, so the document reviewed later is the one that was uploaded.
 - **Late results are harmless.** The worker saves only if the attempt is still pending, still current, and the notice is not confirmed. A duplicate message changes nothing.
 - **There is always a manual path.** Textract does not support Gurmukhi, so those notices, and unreadable ones, are typed in by hand.
+- **Bedrock OCR fallback.** If Textract is unavailable or unsubscribed (`SubscriptionRequiredException` / `AccessDeniedException`), `staff-api` falls back to Amazon Bedrock (`apac.amazon.nova-lite-v1:0`) to transcribe the notice and feed the same `extractNoticeSuggestions` parser.
 
 ## 4. Campaign states and who can move them
 
@@ -251,7 +252,7 @@ One table, `poshanpass-<env>`. Records that are read or written together sit clo
 
 | Function | DynamoDB | Other access |
 |---|---|---|
-| `staff-api` | Read and write | Documents bucket, start Textract jobs, signing key |
+| `staff-api` | Read and write | Documents bucket, start Textract jobs (with Bedrock Nova Lite fallback), signing key |
 | `family-api` | **Read only** | Audio bucket, Polly, signing key |
 | `ocr-results` | Read and write | Read Textract results |
 

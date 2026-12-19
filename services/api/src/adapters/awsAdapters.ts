@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
 import { PollyClient, SynthesizeSpeechCommand } from '@aws-sdk/client-polly';
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
@@ -6,7 +7,9 @@ import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { StartDocumentTextDetectionCommand, TextractClient } from '@aws-sdk/client-textract';
 import { DomainError } from '@poshanpass/domain';
+import { extractNoticeSuggestions } from '@poshanpass/ocr';
 import { MAX_UPLOAD_BYTES, type AllowedContentType } from '../files/validator.js';
+import type { PoshanPassRepository } from '../repos/types.js';
 import type {
   AudioSynthesisPort,
   AudioSynthesisResult,
@@ -90,12 +93,36 @@ export class S3DocumentStorage implements DocumentStoragePort {
   }
 }
 
+export interface BedrockOcrFallback {
+  repo: PoshanPassRepository;
+  s3?: S3Client;
+  bedrock?: BedrockRuntimeClient;
+  modelId?: string;
+}
+
+const DEFAULT_BEDROCK_OCR_MODEL_ID = 'apac.amazon.nova-lite-v1:0';
+const BEDROCK_FALLBACK_ERROR_NAMES = new Set([
+  'SubscriptionRequiredException',
+  'AccessDeniedException',
+]);
+
+function detectBedrockDocumentFormat(bytes: Uint8Array): 'pdf' | 'png' | 'jpeg' {
+  if (bytes.length >= 5 && Buffer.from(bytes.subarray(0, 5)).toString('ascii') === '%PDF-') {
+    return 'pdf';
+  }
+  if (bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    return 'png';
+  }
+  return 'jpeg';
+}
+
 export class AwsTextractStarter implements TextractStarterPort {
   constructor(
     private readonly bucketName: string,
     private readonly snsTopicArn: string,
     private readonly roleArn: string,
     private readonly textract: TextractClient = new TextractClient({}),
+    private readonly fallback?: BedrockOcrFallback,
   ) {}
 
   async startTextDetection(params: {
@@ -103,25 +130,100 @@ export class AwsTextractStarter implements TextractStarterPort {
     versionId: string;
     attempt: { schoolId: string; noticeId: string; attemptId: string };
   }): Promise<{ jobId: string }> {
-    const res = await this.textract.send(
-      new StartDocumentTextDetectionCommand({
-        DocumentLocation: {
-          S3Object: {
-            Bucket: this.bucketName,
-            Name: params.key,
-            Version: params.versionId,
+    try {
+      const res = await this.textract.send(
+        new StartDocumentTextDetectionCommand({
+          DocumentLocation: {
+            S3Object: {
+              Bucket: this.bucketName,
+              Name: params.key,
+              Version: params.versionId,
+            },
           },
-        },
-        // Textract allows 64 characters from [a-zA-Z0-9_.:-] here, so only the attempt ID fits.
-        ClientRequestToken: params.attempt.attemptId,
-        JobTag: params.attempt.attemptId,
-        NotificationChannel: {
-          RoleArn: this.roleArn,
-          SNSTopicArn: this.snsTopicArn,
+          // Textract allows 64 characters from [a-zA-Z0-9_.:-] here, so only the attempt ID fits.
+          ClientRequestToken: params.attempt.attemptId,
+          JobTag: params.attempt.attemptId,
+          NotificationChannel: {
+            RoleArn: this.roleArn,
+            SNSTopicArn: this.snsTopicArn,
+          },
+        }),
+      );
+      return { jobId: res.JobId ?? randomUUID() };
+    } catch (err) {
+      const errorName = err instanceof Error ? err.name : 'UnknownError';
+      if (this.fallback && BEDROCK_FALLBACK_ERROR_NAMES.has(errorName)) {
+        console.warn(`Textract unavailable (${errorName}); falling back to Bedrock OCR.`);
+        return this.runBedrockFallback(params, this.fallback);
+      }
+      throw err;
+    }
+  }
+
+  private async runBedrockFallback(
+    params: {
+      key: string;
+      versionId: string;
+      attempt: { schoolId: string; noticeId: string; attemptId: string };
+    },
+    fallback: BedrockOcrFallback,
+  ): Promise<{ jobId: string }> {
+    const s3 = fallback.s3 ?? new S3Client({});
+    const bedrock = fallback.bedrock ?? new BedrockRuntimeClient({});
+    const modelId = fallback.modelId ?? DEFAULT_BEDROCK_OCR_MODEL_ID;
+
+    const obj = await s3.send(
+      new GetObjectCommand({
+        Bucket: this.bucketName,
+        Key: params.key,
+        VersionId: params.versionId,
+      }),
+    );
+    if (!obj.Body) {
+      throw new Error('Empty document body in S3 for Bedrock OCR fallback.');
+    }
+
+    const bytes = await obj.Body.transformToByteArray();
+    const format = detectBedrockDocumentFormat(bytes);
+    const promptText =
+      'Transcribe all visible text in this school closure notice verbatim, line by line, preserving English, Hindi (Devanagari), and Punjabi (Gurmukhi) text, dates, order numbers, and issuing authority. Output only the transcribed lines.';
+
+    const mediaBlock =
+      format === 'pdf'
+        ? { document: { format: 'pdf' as const, name: 'notice', source: { bytes } } }
+        : { image: { format, source: { bytes } } };
+
+    const response = await bedrock.send(
+      new ConverseCommand({
+        modelId,
+        messages: [
+          {
+            role: 'user',
+            content: [mediaBlock, { text: promptText }],
+          },
+        ],
+        inferenceConfig: {
+          maxTokens: 2048,
+          temperature: 0,
         },
       }),
     );
-    return { jobId: res.JobId ?? randomUUID() };
+
+    const text = (response.output?.message?.content ?? [])
+      .map((part) => ('text' in part && typeof part.text === 'string' ? part.text : ''))
+      .join('\n');
+    const suggestions = extractNoticeSuggestions(text.split(/\r?\n/));
+    const jobId = `bedrock-${randomUUID().slice(0, 8)}`;
+
+    await fallback.repo.applyOcrResult({
+      ...params.attempt,
+      jobId,
+      status: 'SUCCEEDED',
+      suggestions,
+      nowUtc: new Date().toISOString(),
+    });
+
+    return { jobId };
   }
 }
 

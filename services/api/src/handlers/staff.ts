@@ -20,7 +20,10 @@ if (!tableName || !documentsBucket || !topicArn || !roleArn || !tokenSecretArn) 
 
 const repo = new DynamoPoshanPassRepository(tableName);
 const storage = new S3DocumentStorage(documentsBucket);
-const textractStarter = new AwsTextractStarter(documentsBucket, topicArn, roleArn);
+const textractStarter = new AwsTextractStarter(documentsBucket, topicArn, roleArn, undefined, {
+  repo,
+  modelId: process.env['BEDROCK_OCR_MODEL_ID'] ?? 'apac.amazon.nova-lite-v1:0',
+});
 const tokenSecret = new SecretsManagerTokenSecret(tokenSecretArn);
 
 const smsKey = process.env['SMS_KEY_ARN'];
