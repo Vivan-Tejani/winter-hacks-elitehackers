@@ -6,6 +6,8 @@ PoshanPass turns an approved winter food distribution into a pickup pass that ev
 
 **[Open the live app](https://d102vxlpvuvxwi.cloudfront.net)** · **[Try a sample pass](https://d102vxlpvuvxwi.cloudfront.net/pass/sample)** (no sign-in needed) · [Architecture](arch.md)
 
+**[Watch the 2-minute demo](https://youtu.be/1IZOn4U26Is)**
+
 ![PoshanPass landing page with a foggy sunrise over a village school and a sample Hindi pass](docs/screenshots/home.png)
 
 ## The problem
