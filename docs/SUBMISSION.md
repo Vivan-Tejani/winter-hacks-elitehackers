@@ -43,7 +43,7 @@ The app is live and the full workflow has been run on AWS. The school, students,
 ## What we have not proved yet
 
 - No school has used it. We would start with one school and watch staff run a real pickup day.
-- Reading Hindi notices. On the live site, Bedrock read an English notice that was tilted, creased and dim, but copied two Hindi ones out in Punjabi letters, so the form stayed blank for staff to fill in. We have added a fix and tests for it. Handwritten notices have not been tried.
+- Reading Hindi notices. On the live site, Bedrock read an English notice that was tilted, creased and dim, but it misread two Hindi ones, once giving March for January. So the app does not suggest details from Hindi text, and staff type them in. Handwritten notices have not been tried.
 - PoshanPass does not decide who is owed food. It only acts on an order that an official has approved.
 
 ## AI coding tools

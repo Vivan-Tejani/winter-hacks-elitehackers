@@ -419,7 +419,7 @@ export function StaffNoticeNewPage() {
       <div>
         <h1 id="notice-new-heading">Upload closure notice</h1>
         <p className={styles.muted}>
-          Add the official notice. PoshanPass reads English and Hindi and suggests the details. You
+          Add the official notice. PoshanPass reads English notices and suggests the details. You
           check them.
         </p>
       </div>

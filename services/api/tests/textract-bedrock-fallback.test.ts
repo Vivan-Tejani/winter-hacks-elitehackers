@@ -106,9 +106,7 @@ describe('AwsTextractStarter with Bedrock OCR fallback', () => {
     expect(updatedNotice?.suggestions?.suggestedDates).toEqual(['2026-12-21', '2026-12-22']);
   });
 
-  describe('when the first reading comes back in Punjabi letters', () => {
-    const punjabi = 'ਦਫ਼ਤਰ ਜ਼ਿਲ੍ਹਾ ਸਿੱਖਿਆ ਅਧਿਕਾਰੀ';
-    const hindi = 'कार्यालय जिला शिक्षा अधिकारी\n6 जनवरी 2027';
+  describe('when the notice is not in English', () => {
     const reply = (text: string) => ({ output: { message: { content: [{ text }] } } });
 
     async function readNotice(bedrockSend: ReturnType<typeof vi.fn>) {
@@ -151,22 +149,23 @@ describe('AwsTextractStarter with Bedrock OCR fallback', () => {
       return (await repo.getNotice('school-1', 'n1'))?.suggestions;
     }
 
-    it('looks again and uses the Hindi reading', async () => {
-      const send = vi.fn().mockResolvedValueOnce(reply(punjabi)).mockResolvedValueOnce(reply(hindi));
-      expect((await readNotice(send))?.suggestedDates).toEqual(['2027-01-06']);
-      expect(send).toHaveBeenCalledTimes(2);
+    it('asks staff to type in Hindi or Punjabi details instead of suggesting a misread date', async () => {
+      for (const text of [
+        'कार्यालय जिला शिक्षा अधिकारी\n11 मार्च 2027',
+        'ਦਫ਼ਤਰ ਜ਼ਿਲ੍ਹਾ ਸਿੱਖਿਆ ਅਧਿਕਾਰੀ\n11 ਜਨਵਰੀ 2027',
+      ]) {
+        const result = await readNotice(vi.fn().mockResolvedValue(reply(text)));
+        expect(result?.suggestedDates).toEqual([]);
+        expect(result?.requiresManualEntry).toBe(true);
+        expect(result?.manualReason).toContain('Type in those details');
+      }
     });
 
-    it('asks staff to type it in when the notice really is Punjabi, or the second look fails', async () => {
-      const again = vi.fn().mockResolvedValue(reply(punjabi));
-      expect((await readNotice(again))?.script).toBe('GURMUKHI');
-      expect(again).toHaveBeenCalledTimes(2);
-
-      const broken = vi
-        .fn()
-        .mockResolvedValueOnce(reply(punjabi))
-        .mockRejectedValueOnce(new Error('timed out'));
-      expect((await readNotice(broken))?.requiresManualEntry).toBe(true);
+    it('keeps what it read in English from a notice in two languages', async () => {
+      const text = 'Office of the District Education Officer\nClosed on 11 January 2027\n11 मार्च 2027';
+      const result = await readNotice(vi.fn().mockResolvedValue(reply(text)));
+      expect(result?.suggestedDates).toEqual(['2027-01-11']);
+      expect(result?.requiresManualEntry).toBe(true);
     });
   });
 
