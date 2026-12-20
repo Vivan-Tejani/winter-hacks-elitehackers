@@ -103,7 +103,7 @@ export function extractNoticeSuggestions(rawLines: readonly string[]): NoticeOcr
   let orderReference: SuggestedField<string> | undefined;
   for (const line of normalizedLines) {
     const match =
-      /(?:order\s*ref(?:erence)?|ref(?:erence)?\s*no\.?|order\s*no\.?|memo\s*no\.?|क्रमांक|पत्रांक)\s*[:#-]?\s*([A-Za-z0-9/_-]{3,})/iu.exec(
+      /(?:order\s*ref(?:erence)?|ref(?:erence)?\s*no\.?|order\s*no\.?|memo\s*no\.?|क्रमांक|पत्रांक|(?:आदेश|पत्र)\s*(?:संख्या|सं\.?|क्र\.?))\s*[:#-]?\s*([A-Za-z0-9/_-]{3,})/iu.exec(
         line,
       );
     if (match?.[1]) {
@@ -139,7 +139,7 @@ export function extractNoticeSuggestions(rawLines: readonly string[]): NoticeOcr
 
   for (const line of normalizedLines) {
     let matched = false;
-    if (/bal\s*vatika|बाल\s*वाटिका|anganwadi|आंगनवाड़ी/iu.test(line)) {
+    if (/bal\s*vati[a-z]{1,2}\b|बाल\s*वाटिका|anganwadi|आंगनवाड़ी/iu.test(line)) {
       bands.add('BAL_VATIKA');
       matched = true;
     }

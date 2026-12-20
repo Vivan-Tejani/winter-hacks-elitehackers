@@ -58,6 +58,28 @@ describe('Phase 4 OCR extraction and SQS worker', () => {
     expect(cause('Closed for maintenance')).toBeUndefined();
   });
 
+  it('reads a notice written only in Hindi', () => {
+    const result = extractNoticeSuggestions([
+      'कार्यालय जिला शिक्षा अधिकारी, चंदनपुर',
+      'आदेश संख्या: CHD/EDU/2026-27/462 दिनांक: 20 दिसंबर 2026',
+      'विषय: शीतलहर के कारण विद्यालय बंद रखने के संबंध में',
+      'बाल वाटिका तथा कक्षा 1 से 8 तक के लिए निम्न तिथियों को बंद रहेंगे:',
+      '6 जनवरी 2027',
+      '7 जनवरी 2027',
+    ]);
+    expect(result.issuer?.value).toContain('जिला शिक्षा अधिकारी');
+    expect(result.orderReference?.value).toBe('CHD/EDU/2026-27/462');
+    expect(result.closureCause).toBe('COLD_WAVE');
+    expect(result.suggestedDates).toEqual(['2027-01-06', '2027-01-07']);
+    expect(result.coveredBands.value).toEqual(['BAL_VATIKA', 'PRIMARY', 'UPPER_PRIMARY']);
+  });
+
+  it('still finds Bal Vatika when its last letter is misread', () => {
+    expect(
+      extractNoticeSuggestions(['Closed for Bal Vatiks and Classes I to VIII']).coveredBands.value,
+    ).toEqual(['BAL_VATIKA', 'PRIMARY', 'UPPER_PRIMARY']);
+  });
+
   it('does not mistake the issue date of an order for a closure day', () => {
     const head = 'Office of the District Education Officer';
     const closed = 'Primary schools closed on 21 December 2026 and 22 December 2026.';

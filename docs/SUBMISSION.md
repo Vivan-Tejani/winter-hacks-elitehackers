@@ -22,9 +22,29 @@ A school uploads its closure notice. PoshanPass fills in the dates and classes, 
 
 All of it is one AWS SAM template in Mumbai, deployed by GitHub Actions.
 
+## How we checked it
+
+On 20 December 2026 we ran a full campaign on the live site, from a photo-style image of a notice to a pickup. 62 passes went out. The demo video shows that run.
+
+| What could go wrong | What happens |
+|---|---|
+| The notice is read wrongly | Nothing counts until a person checks and confirms each detail |
+| The school approves its own plan | Refused. A different person has to approve it |
+| There is not enough grain | Publishing is refused until enough is recorded |
+| Two counters use the same code at once | One pickup is recorded and the other is refused |
+| The connection drops during a pickup | Staff retry and get the original receipt, not a second handover |
+
+The project has 116 unit tests and 18 browser tests. They run before every deployment, and a failure stops it.
+
 ## What is real and what is not
 
 The app is live and the full workflow has been run on AWS. The school, students, orders and grain rates are made up. Our AWS account is still waiting for Textract access, so Bedrock currently reads the notices on the live site. Staff still check every detail.
+
+## What we have not proved yet
+
+- No school has used it. We would start with one school and watch staff run a real pickup day.
+- Reading Hindi notices. On the live site, Bedrock read an English notice that was tilted, creased and dim, but copied two Hindi ones out in Punjabi letters, so the form stayed blank for staff to fill in. We have added a fix and tests for it. Handwritten notices have not been tried.
+- PoshanPass does not decide who is owed food. It only acts on an order that an official has approved.
 
 ## AI coding tools
 

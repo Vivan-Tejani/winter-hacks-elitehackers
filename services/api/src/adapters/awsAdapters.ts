@@ -101,6 +101,13 @@ export interface BedrockOcrFallback {
 }
 
 const DEFAULT_BEDROCK_OCR_MODEL_ID = 'apac.amazon.nova-lite-v1:0';
+// Naming Punjabi here made Nova Lite copy Hindi notices out in Gurmukhi letters.
+const TRANSCRIBE_PROMPT =
+  'Transcribe all visible text in this school closure notice verbatim, line by line, including dates, order numbers, and the issuing authority. Copy each word in the same script that is printed on the page. Do not translate, transliterate, or add anything. Output only the transcribed lines.';
+/** Sent once when the first reading comes back in Gurmukhi, which may really be Hindi. */
+const CHECK_SCRIPT_PROMPT =
+  'Look closely at the letters in this school closure notice. Hindi is printed in Devanagari, for example: कार्यालय, आदेश, दिनांक. Punjabi is printed in Gurmukhi, for example: ਦਫ਼ਤਰ, ਹੁਕਮ, ਮਿਤੀ. Transcribe all visible text verbatim, line by line, in the script that is really printed on the page. Do not translate or transliterate. Output only the transcribed lines.';
+const CHECK_SCRIPT_TIMEOUT_MS = 12_000;
 const BEDROCK_FALLBACK_ERROR_NAMES = new Set([
   'SubscriptionRequiredException',
   'AccessDeniedException',
@@ -185,34 +192,44 @@ export class AwsTextractStarter implements TextractStarterPort {
 
     const bytes = await obj.Body.transformToByteArray();
     const format = detectBedrockDocumentFormat(bytes);
-    const promptText =
-      'Transcribe all visible text in this school closure notice verbatim, line by line, preserving English, Hindi (Devanagari), and Punjabi (Gurmukhi) text, dates, order numbers, and issuing authority. Output only the transcribed lines.';
-
     const mediaBlock =
       format === 'pdf'
         ? { document: { format: 'pdf' as const, name: 'notice', source: { bytes } } }
         : { image: { format, source: { bytes } } };
 
-    const response = await bedrock.send(
-      new ConverseCommand({
-        modelId,
-        messages: [
-          {
-            role: 'user',
-            content: [mediaBlock, { text: promptText }],
+    const read = async (promptText: string, abortSignal?: AbortSignal) => {
+      const response = await bedrock.send(
+        new ConverseCommand({
+          modelId,
+          messages: [
+            {
+              role: 'user',
+              content: [mediaBlock, { text: promptText }],
+            },
+          ],
+          inferenceConfig: {
+            maxTokens: 2048,
+            temperature: 0,
           },
-        ],
-        inferenceConfig: {
-          maxTokens: 2048,
-          temperature: 0,
-        },
-      }),
-    );
+        }),
+        ...(abortSignal ? [{ abortSignal }] : []),
+      );
+      const text = (response.output?.message?.content ?? [])
+        .map((part) => ('text' in part && typeof part.text === 'string' ? part.text : ''))
+        .join('\n');
+      return extractNoticeSuggestions(text.split(/\r?\n/));
+    };
 
-    const text = (response.output?.message?.content ?? [])
-      .map((part) => ('text' in part && typeof part.text === 'string' ? part.text : ''))
-      .join('\n');
-    const suggestions = extractNoticeSuggestions(text.split(/\r?\n/));
+    let suggestions = await read(TRANSCRIBE_PROMPT);
+    if (suggestions.script === 'GURMUKHI') {
+      try {
+        const second = await read(CHECK_SCRIPT_PROMPT, AbortSignal.timeout(CHECK_SCRIPT_TIMEOUT_MS));
+        if (second.script === 'HINDI' || second.script === 'MIXED') suggestions = second;
+      } catch (err) {
+        // The first reading still stands: staff are asked to type the fields in.
+        console.warn('Second Bedrock reading failed.', err instanceof Error ? err.name : err);
+      }
+    }
     const jobId = `bedrock-${randomUUID().slice(0, 8)}`;
 
     await fallback.repo.applyOcrResult({

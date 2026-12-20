@@ -106,6 +106,70 @@ describe('AwsTextractStarter with Bedrock OCR fallback', () => {
     expect(updatedNotice?.suggestions?.suggestedDates).toEqual(['2026-12-21', '2026-12-22']);
   });
 
+  describe('when the first reading comes back in Punjabi letters', () => {
+    const punjabi = 'ਦਫ਼ਤਰ ਜ਼ਿਲ੍ਹਾ ਸਿੱਖਿਆ ਅਧਿਕਾਰੀ';
+    const hindi = 'कार्यालय जिला शिक्षा अधिकारी\n6 जनवरी 2027';
+    const reply = (text: string) => ({ output: { message: { content: [{ text }] } } });
+
+    async function readNotice(bedrockSend: ReturnType<typeof vi.fn>) {
+      const repo = new MemoryPoshanPassRepository();
+      const at = '2026-12-20T05:00:00.000Z';
+      const ids = { noticeId: 'n1', schoolId: 'school-1' };
+      await repo.saveNoticeAndAttempt(
+        {
+          ...ids,
+          fileId: 'file-1',
+          status: 'PENDING_OCR' as const,
+          currentAttemptId: 'att-1',
+          createdAt: at,
+          createdBySub: 'coord-1',
+          updatedAt: at,
+        },
+        { ...ids, attemptId: 'att-1', status: 'PENDING', updatedAt: at },
+      );
+      const blocked = Object.assign(new Error('blocked'), { name: 'SubscriptionRequiredException' });
+      const starter = new AwsTextractStarter(
+        'docs-bucket',
+        'topic',
+        'role',
+        { send: vi.fn().mockRejectedValue(blocked) } as never,
+        {
+          repo,
+          s3: {
+            send: async () => ({
+              Body: { transformToByteArray: async () => new Uint8Array([0xff, 0xd8]) },
+            }),
+          } as never,
+          bedrock: { send: bedrockSend } as never,
+        },
+      );
+      await starter.startTextDetection({
+        key: 'k',
+        versionId: 'v1',
+        attempt: { ...ids, attemptId: 'att-1' },
+      });
+      return (await repo.getNotice('school-1', 'n1'))?.suggestions;
+    }
+
+    it('looks again and uses the Hindi reading', async () => {
+      const send = vi.fn().mockResolvedValueOnce(reply(punjabi)).mockResolvedValueOnce(reply(hindi));
+      expect((await readNotice(send))?.suggestedDates).toEqual(['2027-01-06']);
+      expect(send).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks staff to type it in when the notice really is Punjabi, or the second look fails', async () => {
+      const again = vi.fn().mockResolvedValue(reply(punjabi));
+      expect((await readNotice(again))?.script).toBe('GURMUKHI');
+      expect(again).toHaveBeenCalledTimes(2);
+
+      const broken = vi
+        .fn()
+        .mockResolvedValueOnce(reply(punjabi))
+        .mockRejectedValueOnce(new Error('timed out'));
+      expect((await readNotice(broken))?.requiresManualEntry).toBe(true);
+    });
+  });
+
   it('rethrows non-subscription Textract errors without calling Bedrock', async () => {
     const repo = new MemoryPoshanPassRepository();
     const invalidErr = new Error('Bad S3 object');
